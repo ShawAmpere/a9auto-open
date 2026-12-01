@@ -768,10 +768,13 @@ def load_config(
 
     user_path: Path | None = Path(path) if path else None
     if user_path is None:
-        yaml_candidate = root / "config.yaml"
+        yaml_root = root / "config.yaml"
+        yaml_data = root / "data" / "config.yaml"
         toml_candidate = root / "config.toml"
-        if yaml_candidate.exists():
-            user_path = yaml_candidate
+        if yaml_root.exists():
+            user_path = yaml_root
+        elif yaml_data.exists():
+            user_path = yaml_data
         elif toml_candidate.exists():
             user_path = toml_candidate
 

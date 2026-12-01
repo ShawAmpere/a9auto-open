@@ -16,6 +16,7 @@ build/pyinstaller_work/
 # Runtime logs & local user configs
 logs/
 config.yaml
+data/config.yaml
 config.toml
 !data/config.default.yaml
 

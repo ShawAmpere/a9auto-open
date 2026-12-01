@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>a9auto-open 本地控制台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">A9</div>
+      <div>
+        <h1>a9auto-open 本地控制台</h1>
+        <p class="subtitle">Windows PC 开源自动跑图引擎 · 零云端依赖 · 纯本地回环</p>
+      </div>
+    </div>
+    <div class="status-badges">
+      <span id="badge-state" class="badge badge-idle">状态: IDLE</span>
+      <span id="badge-dryrun" class="badge badge-info">DRY-RUN</span>
+      <span id="badge-focus" class="badge badge-muted">焦点守卫: --</span>
+      <span id="badge-spend" class="badge badge-ok">消费熔断: 开启</span>
+      <span id="badge-vigem" class="badge badge-warn" title="ViGEmBus 虚拟手柄驱动状态">ViGEmBus: 检测中</span>
+      <span id="badge-ws" class="badge badge-muted">WS: 连接中</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="control" role="tab">控制面板</button>
+    <button class="tab-btn" data-tab="tracks" role="tab">赛道跑法时间轴</button>
+    <button class="tab-btn" data-tab="ocr" role="tab">OCR 调试器</button>
+    <button class="tab-btn" data-tab="stats" role="tab">运行统计与现场快照</button>
+    <button class="tab-btn" data-tab="config" role="tab">配置编辑</button>
+  </nav>
+
+  <main class="main-wrap">
+    <!-- ==================== 1. 控制面板 ==================== -->
+    <section id="tab-control" class="tab-panel active">
+      <div id="vigem-alert" class="alert alert-warn hidden"></div>
+
+      <div class="card control-card">
+        <div class="card-header">
+          <h2>运行控制</h2>
+          <label class="switch-label">
+            <input type="checkbox" id="ctrl-dryrun-toggle" />
+            <span>Dry-Run 空跑模式（不发送真实手柄按键）</span>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button id="btn-start" class="btn btn-primary">▶ 启动</button>
+          <button id="btn-pause" class="btn btn-secondary">⏸ 暂停</button>
+          <button id="btn-resume" class="btn btn-secondary">⏯ 恢复</button>
+          <button id="btn-stop" class="btn btn-outline">⏹ 停止</button>
+          <button id="btn-kill" class="btn btn-danger">🛑 紧急停机 KILL (<span id="kill-hotkey-label">F12</span>)</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">当前状态</span>
+          <strong id="kpi-state" class="kpi-value">IDLE</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">运行模式</span>
+          <strong id="kpi-mode" class="kpi-value">--</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">当前赛道</span>
+          <strong id="kpi-track" class="kpi-value">未识别</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">当前页面</span>
+          <strong id="kpi-page" class="kpi-value">--</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">比赛进度</span>
+          <strong id="kpi-progress" class="kpi-value">--</strong>
+          <div class="progress-bar"><div id="kpi-progress-fill" class="progress-fill" style="width:0%"></div></div>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">运行时长 / 消费拦截</span>
+          <strong id="kpi-uptime" class="kpi-value">0s / 0次</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>实时运行日志 (WebSocket)</h2>
+          <div class="inline-controls">
+            <select id="log-level-filter" class="input-sm">
+              <option value="ALL">全部级别</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="log-autoscroll" checked /> 自动滚动
+            </label>
+            <button id="btn-clear-logs" class="btn btn-sm btn-outline">清空</button>
+          </div>
+        </div>
+        <div id="log-console" class="log-console" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 赛道跑法时间轴 ==================== -->
+    <section id="tab-tracks" class="tab-panel">
+      <div class="tracks-layout">
+        <aside class="card tracks-sidebar">
+          <div class="card-header">
+            <h2>赛道列表</h2>
+            <span id="tracks-count-badge" class="badge badge-muted">0</span>
+          </div>
+          <div class="track-search-box">
+            <input type="text" id="track-search" class="input" placeholder="搜索赛道英文/中文/地区 (423条)..." />
+            <label class="checkbox-inline">
+              <input type="checkbox" id="track-custom-only" /> 仅看自定义覆盖 (custom/)
+            </label>
+          </div>
+          <div id="track-list" class="track-list"></div>
+        </aside>
+
+        <div class="tracks-detail">
+          <div id="track-empty-hint" class="card empty-state">
+            请从左侧选择一条赛道，查看 0%–100% 动作时间轴并在线编辑保存至 <code>data/tracks/custom/</code>。
+          </div>
+
+          <div id="track-detail-wrap" class="hidden">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 id="track-title">--</h2>
+                  <p id="track-meta-line" class="subtitle">--</p>
+                </div>
+                <div class="inline-controls">
+                  <span id="track-source-badge" class="badge badge-info">--</span>
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="track-show-effective" /> 预览 YY-2 自动补喷
+                  </label>
+                </div>
+              </div>
+
+              <!-- 0-100% 可视化时间轴 -->
+              <div class="timeline-wrapper">
+                <div class="timeline-ruler">
+                  <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+                </div>
+                <div id="track-timeline" class="timeline-lanes"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>在线编辑并保存至 custom/</h2>
+                <div class="inline-controls">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="track-need-improve" /> 启用 YY-2 优化 (need_improve)
+                  </label>
+                  <button id="btn-track-validate" class="btn btn-sm btn-secondary">✓ 校验跑法</button>
+                  <button id="btn-track-save" class="btn btn-sm btn-primary">💾 保存到 custom/</button>
+                </div>
+              </div>
+
+              <div class="quick-add-row">
+                <select id="qa-action" class="input-sm">
+                  <option value="L">L (左)</option>
+                  <option value="R">R (右)</option>
+                  <option value="LL">LL (急左)</option>
+                  <option value="RR">RR (急右)</option>
+                  <option value="B">B (漂移)</option>
+                  <option value="BB">BB (360)</option>
+                  <option value="X">X (氮气)</option>
+                  <option value="Y">Y (完美喷)</option>
+                  <option value="YY-1">YY-1</option>
+                  <option value="YY-2">YY-2 (双喷)</option>
+                  <option value="YY-3">YY-3 (紫喷)</option>
+                </select>
+                <input type="text" id="qa-token" class="input-sm" placeholder="进度或 进度-时长 (例: 24.5-1.16)" />
+                <button id="btn-qa-add" class="btn btn-sm btn-outline">+ 添加节点</button>
+              </div>
+
+              <div id="track-editor-feedback" class="alert hidden"></div>
+              <div id="track-action-inputs" class="action-inputs-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. OCR 调试器 ==================== -->
+    <section id="tab-ocr" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>视觉 ROI 覆盖调试器</h2>
+          <div class="inline-controls">
+            <button id="btn-roi-live" class="btn btn-sm btn-primary">🔄 刷新实时画面</button>
+            <button id="btn-roi-test" class="btn btn-sm btn-secondary">🧪 离线预览 (Test Frame)</button>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="roi-include-core" checked /> 核心区域 (路程/距离/标志)
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="roi-include-rules" /> 全部规则框
+            </label>
+          </div>
+        </div>
+
+        <div class="roi-filter-row">
+          <input type="text" id="roi-rules-input" class="input" placeholder="指定规则名，逗号分隔（例: is_mp1,is_mp2,is_ticket_page）" />
+          <span id="roi-mode-badge" class="badge badge-muted">模式: --</span>
+        </div>
+
+        <div class="roi-stage">
+          <img id="roi-preview-img" class="roi-img hidden" alt="ROI 叠加调试画面" />
+          <div id="roi-placeholder" class="empty-state">
+            点击“刷新实时画面”获取当前游戏画面叠加框，或在无游戏窗口时点击“离线预览 (Test Frame)”检查 1080p 参考 ROI 布局。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>识别文本与 ROI 区域明细</h2>
+          <span id="roi-count-badge" class="badge badge-muted">0 项</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>分类</th>
+                <th>1080p 坐标 [x1, y1, x2, y2]</th>
+                <th>识别文本</th>
+                <th>匹配状态</th>
+              </tr>
+            </thead>
+            <tbody id="roi-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 运行统计与现场快照 ==================== -->
+    <section id="tab-stats" class="tab-panel">
+      <div class="section-toolbar">
+        <h2>本地运行统计 (logs/stats.jsonl)</h2>
+        <button id="btn-refresh-stats" class="btn btn-sm btn-secondary">🔄 刷新统计与快照</button>
+      </div>
+
+      <div class="kpi-grid" id="stats-kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">总场次</span><strong id="st-total" class="kpi-value">0</strong></div>
+        <div class="kpi-card"><span class="kpi-label">有效计次</span><strong id="st-counted" class="kpi-value">0</strong></div>
+        <div class="kpi-card"><span class="kpi-label">Dry-Run 场次</span><strong id="st-dryrun" class="kpi-value">0</strong></div>
+        <div class="kpi-card"><span class="kpi-label">平均耗时</span><strong id="st-duration" class="kpi-value">0s</strong></div>
+        <div class="kpi-card"><span class="kpi-label">平均排名</span><strong id="st-rank" class="kpi-value">--</strong></div>
+        <div class="kpi-card"><span class="kpi-label">重启 / 未识别赛道</span><strong id="st-restarts" class="kpi-value">0 / 0</strong></div>
+      </div>
+
+      <div class="two-col-grid">
+        <div class="card">
+          <div class="card-header"><h2>模式与排名分布</h2></div>
+          <div id="stats-breakdowns" class="breakdown-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>最近比赛记录</h2></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>时间</th><th>模式</th><th>赛道</th><th>耗时</th><th>排名</th><th>退出原因</th></tr>
+              </thead>
+              <tbody id="stats-recent-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>异常现场快照 (logs/incidents/)</h2>
+          <span id="incidents-count-badge" class="badge badge-muted">0 条</span>
+        </div>
+        <div id="incidents-list" class="incidents-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 配置编辑 ==================== -->
+    <section id="tab-config" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>配置文件编辑</h2>
+            <p id="config-path-label" class="subtitle">路径: data/config.yaml</p>
+          </div>
+          <div class="inline-controls">
+            <button id="btn-cfg-reload" class="btn btn-sm btn-outline">↻ 重新加载</button>
+            <button id="btn-cfg-save" class="btn btn-sm btn-primary">💾 保存配置</button>
+          </div>
+        </div>
+
+        <div id="config-feedback" class="alert hidden"></div>
+
+        <form id="config-form" class="config-grid">
+          <fieldset class="config-section">
+            <legend>运行参数 (runtime)</legend>
+            <label class="form-row"><span>默认 Dry-Run 空跑</span><input type="checkbox" id="cfg-dry-run" /></label>
+            <label class="form-row"><span>紧急停机热键</span><input type="text" id="cfg-kill-hotkey" class="input-sm" /></label>
+            <label class="form-row"><span>日志级别</span>
+              <select id="cfg-log-level" class="input-sm">
+                <option value="DEBUG">DEBUG</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+            </label>
+          </fieldset>
+
+          <fieldset class="config-section">
+            <legend>窗口与焦点守卫 (window)</legend>
+            <label class="form-row"><span>窗口标题关键字 (逗号分隔)</span><input type="text" id="cfg-win-keywords" class="input-sm" /></label>
+            <label class="form-row"><span>前台焦点守卫 (失焦即释放)</span><input type="checkbox" id="cfg-focus-guard" /></label>
+            <label class="form-row"><span>锁定客户区尺寸</span><input type="checkbox" id="cfg-lock-resize" /></label>
+            <label class="form-row"><span>16:9 尺寸预设</span>
+              <select id="cfg-resize-preset" class="input-sm">
+                <option value="1280x720">1280x720</option>
+                <option value="1600x900">1600x900</option>
+                <option value="1920x1080">1920x1080</option>
+              </select>
+            </label>
+            <label class="form-row"><span>黑屏超时 (秒)</span><input type="number" id="cfg-black-timeout" class="input-sm" min="1" /></label>
+            <label class="form-row"><span>重启等待 (秒)</span><input type="number" id="cfg-restart-wait" class="input-sm" min="0" /></label>
+          </fieldset>
+
+          <fieldset class="config-section danger-section">
+            <legend>安全与消费熔断 (safety)</legend>
+            <label class="form-row"><span>启用消费熔断 (Spend Guard)</span><input type="checkbox" id="cfg-spend-guard" /></label>
+            <label class="form-row"><span>允许高级货币/蓝币消费</span><input type="checkbox" id="cfg-allow-spend" /></label>
+            <label class="form-row"><span>单次会话最大消费次数</span><input type="number" id="cfg-max-spends" class="input-sm" min="0" /></label>
+            <label class="form-row danger-confirm">
+              <input type="checkbox" id="cfg-confirm-disable-spend" />
+              <span>显式确认：仅在勾选此项后才允许关闭 Spend Guard 或开启高级货币消费</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="config-section">
+            <legend>任务与比赛参数 (task / race)</legend>
+            <label class="form-row"><span>主运行模式</span>
+              <select id="cfg-task-mode" class="input-sm">
+                <option value="mp1">mp1 (多人一)</option>
+                <option value="mp2">mp2 (多人二)</option>
+                <option value="mp3">mp3 (多人三)</option>
+                <option value="custom">custom (自定义)</option>
+                <option value="career">career (生涯)</option>
+              </select>
+            </label>
+            <label class="form-row"><span>MP2 滑流补喷模式</span><input type="checkbox" id="cfg-mp2-slipstream" /></label>
+            <label class="form-row"><span>寻车间隔 (分钟, 0关闭)</span><input type="number" id="cfg-carhunt-int" class="input-sm" min="0" /></label>
+            <label class="form-row"><span>Showroom 间隔 (分钟)</span><input type="number" id="cfg-showroom-int" class="input-sm" min="0" /></label>
+            <label class="form-row"><span>反跳变最大增速 (%/s)</span><input type="number" step="0.5" id="cfg-anti-spike" class="input-sm" min="1" /></label>
+            <label class="form-row"><span>小跨度补触发</span><input type="checkbox" id="cfg-catchup" /></label>
+            <label class="form-row"><span>进度停滞退出 (秒)</span><input type="number" id="cfg-stall-exit" class="input-sm" min="10" /></label>
+            <label class="form-row"><span>单局最长耗时 (秒)</span><input type="number" id="cfg-max-duration" class="input-sm" min="30" /></label>
+          </fieldset>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- 现场快照图片弹窗 -->
+  <div id="img-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <strong id="img-modal-title">现场快照</strong>
+        <button id="img-modal-close" class="btn btn-sm btn-outline">✕ 关闭</button>
+      </div>
+      <img id="img-modal-pic" alt="异常快照截图" />
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

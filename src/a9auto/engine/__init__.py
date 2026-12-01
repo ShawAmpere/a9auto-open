@@ -46,6 +46,14 @@ from .race_runner import (
     RaceRunner,
     resolve_race_route,
 )
+from .runtime import (
+    STATE_IDLE,
+    STATE_PAUSED,
+    STATE_PAUSED_UNFOCUSED,
+    STATE_RUNNING,
+    STATE_STOPPED,
+    AutomationRuntime,
+)
 from .scheduler import AsyncActionScheduler, ScheduledAction
 from .stats import LocalStatsStore
 from .tasks import (
@@ -64,8 +72,14 @@ __all__ = [
     "MP3_REFILL_SLOTS",
     "RUN_BEGIN_ORDER",
     "SETTLEMENT_PAGES",
+    "STATE_IDLE",
+    "STATE_PAUSED",
+    "STATE_PAUSED_UNFOCUSED",
+    "STATE_RUNNING",
+    "STATE_STOPPED",
     "ActionContext",
     "AsyncActionScheduler",
+    "AutomationRuntime",
     "CarChoice",
     "IncidentRecorder",
     "LocalStatsStore",
