@@ -1,0 +1,194 @@
+# a9auto-open 默认配置模板 (Windows PC Only)
+# 将本文件复制为项目根目录的 config.yaml 即可生效。
+# 旧版 config.toml 可通过 `a9auto migrate-config` 或 `--config config.toml` 自动兼容加载。
+
+runtime:
+  # 空跑模式：仅采集、识别与调度并记录日志，不向虚拟手柄发送任何硬件按键
+  dry_run: false
+  # 全局紧急停机热键（触发后立即释放全部按键并停止运行）
+  kill_switch_hotkey: "F12"
+  # 日志级别: DEBUG | INFO | WARNING | ERROR
+  log_level: "INFO"
+  # 外置数据目录（相对于项目/可执行文件根目录或绝对路径）
+  data_dir: "data"
+  # 本地日志、统计 (logs/stats.jsonl) 与异常快照 (logs/incidents/) 目录
+  logs_dir: "logs"
+  # 本地 Web 控制台监听地址
+  web_host: "127.0.0.1"
+  web_port: 8765
+
+window:
+  # 目标游戏窗口标题关键字
+  title_keywords:
+    - "Asphalt"
+    - "狂野飙车"
+  # 是否主动调整游戏客户区尺寸；默认 false，不强制锁死 1920x1080
+  lock_resize: false
+  # 可选 16:9 客户区预设（仅在 lock_resize: true 时生效）：1280x720 | 1600x900 | 1920x1080
+  resize_preset: "1920x1080"
+  # 前台窗口守卫：游戏失去焦点瞬间立即阻断输入并调用 release_all()，绝不抢占焦点
+  focus_guard: true
+  # 黑屏超时秒数（<=0 时回退默认 30 秒）
+  black_screen_timeout_s: 30
+  # 重启等待秒数（关闭游戏后等待多少秒再重新启动）
+  restart_wait_s: 10
+  # 自定义游戏启动路径（留空使用默认方式；支持 Steam exe/目录 或 Xbox AppUserModelId）
+  custom_launch_path: ""
+
+safety:
+  # 消费熔断默认开启：拦截所有蓝币买票与付费确认动作
+  spend_guard_enabled: true
+  # 必须显式设为 true 才允许蓝币/付费确认，否则一律强制拦截
+  allow_premium_spend: false
+  # 单次会话最多允许的高级货币确认次数（仅在 allow_premium_spend: true 时生效）
+  max_premium_spends_per_session: 0
+
+race:
+  # 反跳变滤波：允许的最大每秒进度增速（超过且持续时间短则需连续帧确认）
+  anti_spike_max_jump_per_sec: 24.0
+  # 疑似跳变需要连续多少帧一致读数才确认
+  anti_spike_confirm_frames: 2
+  # 小跨度补触发开关（如进度由 24% 平滑跳至 26% 时补发遗漏转向动作）
+  catchup_enabled: true
+  catchup_max_gap: 2
+  # 比赛进度停滞退出阈值（秒）与单局最长耗时阈值（秒）
+  progress_stall_exit_s: 60
+  max_race_duration_s: 300
+
+task:
+  # 主模式: mp1 | mp2 | mp3 | custom | career（亦兼容中文：多人一/多人二/多人三/自定义/生涯）
+  mode: "mp2"
+  # 以下周期任务均以分钟为单位，0 表示关闭
+  car_hunt_interval_min: 61
+  special_hunt_interval_min: 0
+  showroom_interval_min: 61
+  spotlight_interval_min: 0
+  free_pack_interval_min: 182
+  gp_pack_interval_min: 242
+  sponsor_pack_interval_min: 182
+  vip_pack_interval_min: 182
+  daily_claim_interval_min: 182
+  restart_interval_min: 0
+  # 每周四 17:55 擂台成绩提交任务
+  clash_enabled: false
+
+extra:
+  # 进阶任务调度（启用后将按 task_schedule 序列循环执行）
+  enabled: false
+  task_schedule:
+    - "重启"
+    - "SHOWROOM-2"
+    - "多人二-2"
+  # 单轮任务时间上限（分钟，0 表示关闭）
+  time_limit_min: 0
+  # 金币领取门槛（0 表示使用默认阶梯规则）
+  credit_claim_threshold: 0
+  # 固定重复某个 SHOWROOM 阶段（0 表示关闭，按默认跳段逻辑）
+  showroom_stage_lock: 0
+  # 多人三无油时的备选模式: mp1 | mp2 | career
+  mp3_fallback_mode: "mp2"
+  # 遇到顶号提示后暂停分钟数（0 表示不暂停）
+  kicked_pause_min: 0
+
+mp1:
+  # 车辆名称特征列表（留空则按段位可用车辆倒序选择）
+  car_features:
+    - "IMOLA"
+    - "TEAM"
+    - "STRA"
+    - "SC20"
+    - "APE"
+    - "VICTOR"
+    - "SVJ"
+    - "AVEN"
+    - "ONYX"
+    - "DEN"
+    - "EVO"
+    - "INVEN"
+    - "VANT"
+    - "IE"
+    - "PANA"
+    - "599"
+    - "HUSS"
+    - "CLK"
+    - "NSX"
+    - "H2"
+    - "ACR"
+    - "SAG"
+    - "004"
+    - "CONT"
+    - "BEAST"
+
+mp2:
+  # 滑流模式：自动插入额外喷气动作
+  slipstream_mode: true
+  car_features:
+    - "370ZNIS"
+    - "INDIV"
+    - "VIPER"
+    - "H2S"
+
+mp3:
+  # 车库位置列表：[行, 列]，无油后自动切换下一辆
+  garage_positions:
+    - [1, 1]
+    - [1, 2]
+    - [1, 3]
+    - [2, 1]
+    - [2, 2]
+  free_refuel: false
+
+carhunt:
+  # 默认关闭蓝币寻车（且受 safety.spend_guard_enabled 二次保护）
+  use_blue_tokens: false
+  free_ticket_refill: true
+  page_feature: "EAR"
+  car_features:
+    - "370ZNIS"
+    - "INDIV"
+    - "VIPER"
+    - "H2S"
+  # 留空自动识别赛道，填写后强制使用指定赛道名
+  track_name: ""
+
+special_hunt:
+  stage: 6
+  # 默认关闭蓝币买票，防止误消费
+  use_blue_tokens: false
+  free_ticket_refill: true
+  page_feature: ""
+  track_name: ""
+
+spotlight:
+  free_ticket_refill: true
+  garage_positions:
+    - [1, 3]
+  page_feature: ""
+
+showroom:
+  stage: 1
+  free_refuel: true
+  free_ticket_refill: true
+  garage_positions: []
+
+career:
+  # 生涯章节/关卡位置（默认第 6 章）
+  chapter_position: 6
+  car_features:
+    - "370ZNIS"
+    - "INDIV"
+    - "VIPER"
+    - "H2S"
+
+custom:
+  # 活动位置（每日从左到右，特赛从上到下）
+  position: 1
+  # daily | special（兼容中文：每日 / 特殊）
+  event_type: "daily"
+  page_feature: ""
+  car_features:
+    - "370ZNIS"
+    - "INDIV"
+    - "VIPER"
+    - "H2S"
+  track_name: ""

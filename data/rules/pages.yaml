@@ -1,0 +1,1062 @@
+# Externalized page catalog and dispatch rules for a9auto-open.
+# Generated deterministically by scripts/migrate_assets.py.
+
+version: 1
+pages:
+  - name: empty
+    class_name: Empty
+    doc: Empty
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: world_series
+    class_name: WorldSeries
+    doc: "多人一"
+    feature: "WORLD LEAGUE.*MY POSITION"
+    feature_zh: "全球联赛.*排行榜"
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: validate_world_series
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, parse_mode]
+  - name: season_series
+    class_name: SeasonSeries
+    doc: "多人二"
+    feature: "SEASON SERIES"
+    feature_zh: "赛季系列赛.*排行榜"
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A, 3]
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: carhunt
+    class_name: CarHunt
+    doc: "寻车"
+    feature: "HUNT.*:.*COMPLETING|HUNT.*:.*SOLO"
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: carhunt_page_action
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: car_info
+    class_name: CarInfo
+    doc: "车辆详情"
+    feature: "TOP SPEED|LERATION|HANDLING|NITRO|TOUCH|PLAY|SKIP|Play|Nitro"
+    feature_zh: "最大速度|加速|操控性|氮气|开始|TOUCH|跳过"
+    part_match: true
+    hot_page: true
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: enter_race
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight]
+  - name: spotlight_event
+    class_name: SpotLightEvent
+    doc: "聚光灯"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: true
+    action: select_spotlight_stage
+    args: []
+    dynamic_feature: get_spotlight_feature
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: spotlight_event_start
+    class_name: SpotLightEventStart
+    doc: "聚光灯"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: press_group
+    args:
+      - [A]
+    dynamic_feature: get_spotlight_feature
+    native_overrides: [verify, parse_mode]
+  - name: special_hunt_start
+    class_name: SpecialHuntStart
+    doc: "特殊寻车开始页"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_group
+    args:
+      - [A]
+    dynamic_feature: get_special_feature
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: special_hunt
+    class_name: SpecialHunt
+    doc: "特殊寻车"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: special_hunt_start
+    host_page: true
+    page_instance: false
+    action: select_special_stage
+    args: []
+    dynamic_feature: get_special_feature
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: showroom
+    class_name: ShowRoom
+    doc: SHOWROOM
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: showroom_start
+    host_page: false
+    page_instance: false
+    action: select_showroom_stage
+    args: []
+    dynamic_feature: get_showroom_feature
+    native_overrides: [verify, calc_weight, parse_mode]
+  - name: showroom_start
+    class_name: ShowRoomStart
+    doc: SHOWROOM
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: enter_showroom_race
+    args: []
+    dynamic_feature: get_showroom_feature
+    native_overrides: [verify, calc_weight]
+  - name: career_start_6
+    class_name: CareerStart6
+    doc: "生涯第六章 British Tour 4紫色大道"
+    feature: "FLAGS.*/18"
+    feature_zh: "赛季旗帜.*/18"
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: "@method"
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, parse_mode]
+  - name: continue_page
+    class_name: ContinuePage
+    doc: "继续页面"
+    feature: "继续"
+    feature_zh: "继续"
+    part_match: false
+    hot_page: true
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: "@method"
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight]
+  - name: multi_player
+    class_name: MultiPlayer
+    doc: "多人首页"
+    feature: "SEASON SERIES.*SPLIT SCREEN"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: do_nothing
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: coop_series
+    class_name: CoopSeries
+    doc: "多人三"
+    feature: "COOPERATIVE COMPETITION"
+    feature_zh: "合作比赛"
+    part_match: false
+    hot_page: true
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: "@method"
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, parse_mode]
+  - name: race_reward
+    class_name: RaceReward
+    doc: "比赛奖励"
+    feature: "RACE REWARDS|REPUTATION|TOTAL|CREDITS|POSITION REWARD|NEXT"
+    feature_zh: ""
+    part_match: true
+    hot_page: true
+    next_page: null
+    host_page: false
+    page_instance: true
+    action: process_reward_page
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight]
+  - name: milestone_reward
+    class_name: MilestoneReward
+    doc: "里程碑奖励"
+    feature: GRATULATIONS
+    feature_zh: "恭喜"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: "@method"
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight]
+  - name: select_car
+    class_name: SelectCar
+    doc: "选车"
+    feature: "CAR SELECTION|CAR SELECT.*FOR THIS RACE"
+    feature_zh: "车辆选择"
+    part_match: false
+    hot_page: true
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: select_car
+    args: []
+    dynamic_feature: null
+    native_overrides: [verify, calc_weight]
+  - name: loading_game
+    class_name: LoadingGame
+    doc: "游戏加载页"
+    feature: "GAMELOFT PLAYER"
+    feature_zh: "GAMELOFT玩家|Licensed by Nintendo|GAMEL0FT玩家"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: resume_task
+    args: [true]
+    dynamic_feature: null
+    native_overrides: []
+  - name: loading_race
+    class_name: LoadingRace
+    doc: "比赛加载页"
+    feature: "LOADING RACE|INITIALIZING RACE"
+    feature_zh: "正在初始化比赛|正在等待其他"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: process_race
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: legendary_hunt_loading
+    class_name: LoadingLegendaryHunt
+    doc: "通行证寻车加载页"
+    feature: "LIMITED-TIME EVENT.*LEGENDARY HUNT"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: connect_controller
+    class_name: ConnectController
+    doc: "连接手柄"
+    feature: "Press.*on the controller"
+    feature_zh: "手柄上按下"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: connect_controller
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: connected_controller
+    class_name: ConnectedController
+    doc: "手柄已连接"
+    feature: Controllers
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: enter_game
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: tickets
+    class_name: Tickets
+    doc: "购买票"
+    feature: "TICKETS|DO YOU WANT TO REFILL NOW|FAST FORWARD"
+    feature_zh: "补充票券.*剩余|快进|降低您的危险等级|已耗尽"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: custom_event
+    class_name: CustomEvent
+    doc: "自定义活动"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A, 5]
+    dynamic_feature: get_feature
+    native_overrides: [parse_mode]
+  - name: searching
+    class_name: Searching
+    doc: "匹配中"
+    feature: "SEARCHING FOR OTHER PLAYERS AND LOCATION|WAITING FOR OTHER PLAYERS"
+    feature_zh: "正在搜索"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: ["Y", 3]
+    dynamic_feature: null
+    native_overrides: []
+  - name: racing
+    class_name: Racing
+    doc: "比赛中"
+    feature: "POS\\.| \\d/\\d|DIST|\\d+%|NITRO|\\d+:\\d+\\.\\d+|TOUCHORIVE|SURFING|PERFECT"
+    feature_zh: ""
+    part_match: true
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight, parse_racing]
+  - name: demoted
+    class_name: Demoted
+    doc: "降级"
+    feature: DEMOTED
+    feature_zh: "你已降级"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: demoted
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: promoted
+    class_name: Promoted
+    doc: "升级"
+    feature: "TULATIONS.*YOU REACHED"
+    feature_zh: "恭喜.*你达成了"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: promoted
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: disconnected
+    class_name: Disconnected
+    doc: "断开连接"
+    feature: DISCONNECTED
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: no_connection
+    class_name: NoConnection
+    doc: "无连接"
+    feature: "NO CONNECTION"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: concurrent_error
+    class_name: ConcurrentError
+    doc: "多个连接"
+    feature: "CONCURRENT ACCESS"
+    feature_zh: "检测到并行存取行为"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: stop_20_minutes
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: error_code
+    class_name: ErrorCode
+    doc: "Error Code: 2124-8028"
+    feature: "Error Code"
+    feature_zh: "错误代码"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A]
+    dynamic_feature: null
+    native_overrides: []
+  - name: club_reward
+    class_name: ClubReward
+    doc: "俱乐部奖励"
+    feature: "YOUR CLUB ACHIEVED"
+    feature_zh: "你的俱乐部"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: race_results
+    class_name: RaceResults
+    doc: "比赛结果"
+    feature: "RACE RESULTS|POS\\.|PLAYER|CAR NAME|NEXT"
+    feature_zh: ""
+    part_match: true
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B, 3]
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: race_score
+    class_name: RaceScore
+    doc: "比赛成绩"
+    feature: "WINNER|YOUR POSITION|YOUR TIME|RATING|NEXT|WON|CAR NAME"
+    feature_zh: ""
+    part_match: true
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B, 3]
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: drive_syndicate
+    class_name: BountyRacing
+    doc: bounty_racing_zh
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: enter_bounty_racing
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight, parse_mode]
+  - name: connect_error
+    class_name: ConnectError
+    doc: "连接错误"
+    feature: "CONNECTION ERROR|CANNOT CONNECT"
+    feature_zh: "连接错误|无法连接"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: reenter_task
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: offline_mode
+    class_name: OfflineMode
+    doc: "离线模式"
+    feature: "OFFLINE MODE"
+    feature_zh: "离线模式"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_group
+    args:
+      - [DPAD_LEFT, B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: system_error
+    class_name: SystemError
+    doc: "系统错误"
+    feature: "software.*closed"
+    feature_zh: "软件.*关闭"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: system_error
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: server_error
+    class_name: ServerError
+    doc: "服务错误"
+    feature: "ERROR.*ACTION"
+    feature_zh: "服务器错误"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: switch_home
+    class_name: SwitchHome
+    doc: "switch 主页"
+    feature: "\\d+:\\d+.*Asphalt Legends Unite"
+    feature_zh: "\\d+:\\d+.*选项"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: enter_game
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: card_pack
+    class_name: CardPack
+    doc: "抽卡页面"
+    feature: "PACK LEVEL INFO"
+    feature_zh: "卡牌包等级信息"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_group
+    args:
+      - [B, B]
+      - 3
+    dynamic_feature: null
+    native_overrides: []
+  - name: club
+    class_name: Club
+    doc: "俱乐部申请"
+    feature: "YOUR CLUB"
+    feature_zh: "你的俱乐部"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: daily_events
+    class_name: DailyEvents
+    doc: "每日赛事"
+    feature: "PLAY.*LIMITED-TIME.*BEST WAY TO EARN CREDITS FAST"
+    feature_zh: "开始.*限时.*赛事"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: do_nothing
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: special_events
+    class_name: SpecialEvents
+    doc: "每日赛事"
+    feature: ""
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: do_nothing
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: no_opponents
+    class_name: NoOpponents
+    doc: "每日赛事"
+    feature: "NO OPPONENTS WERE FOUND"
+    feature_zh: "未找到对手"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: []
+  - name: career
+    class_name: Career
+    doc: "生涯"
+    feature: "CAREER.*QUICK"
+    feature_zh: "快速比赛"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: grand_prix
+    class_name: GrandPrix
+    doc: "大奖赛抽卡"
+    feature: "GP Standings"
+    feature_zh: "大奖赛排名"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: gauntlet_home
+    class_name: GauntletHome
+    doc: "擂台主页"
+    feature: ""
+    feature_zh: "赛区.*挑战"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: [parse_mode]
+  - name: gauntlet_select_opponent
+    class_name: GauntletSelectOpponent
+    doc: "擂台选择对手"
+    feature: ""
+    feature_zh: "选择一名对手"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: [parse_mode]
+  - name: gauntlet_race_result
+    class_name: GauntletRaceResult
+    doc: "擂台比赛结果"
+    feature: ""
+    feature_zh: "比赛.*下一场比赛"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: legend_pass
+    class_name: LegendPass
+    doc: "通行证页"
+    feature: "UNITE PASS"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: vip_reward
+    class_name: VipReward
+    doc: "通行证任务完成"
+    feature: TIER
+    feature_zh: "级别"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B]
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: no_mp
+    class_name: NoMP
+    doc: "无多人任务(大概率是网络问题)"
+    feature: "NEW MULTIPLAYER SERIES.*COMING SOON"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: restart
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: select_user
+    class_name: SelectUser
+    doc: "选择用户界面"
+    feature: "Select a user"
+    feature_zh: "请选择用户"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A]
+    dynamic_feature: null
+    native_overrides: []
+  - name: split_screen
+    class_name: SplitScreen
+    doc: "分屏页面"
+    feature: "SPLIT-SCREEN MODE.*SELECT NUMBER OF PLAYERS"
+    feature_zh: "分屏模式.*下场比赛"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: null
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: confirm_buy
+    class_name: ConfirmBuy
+    doc: "确认购买页面"
+    feature: "BUY THESE"
+    feature_zh: "获得这些"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: process_confirm_bug
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: sleep_mode
+    class_name: SleepMode
+    doc: "睡眠页面"
+    feature: "Sleep Mode"
+    feature_zh: "睡眠模式"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: enter_game
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: career_start_2
+    class_name: CareerStart2
+    doc: "生涯第二章任务"
+    feature: "FLAG.*/22"
+    feature_zh: "赛季旗帜.*/22"
+    part_match: false
+    hot_page: false
+    next_page: select_car
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A, 6]
+    dynamic_feature: null
+    native_overrides: [parse_mode]
+  - name: daily_goals
+    class_name: DailyGoals
+    doc: "每日目标任务"
+    feature: "COMPLETE GOAL"
+    feature_zh: "每日目标已完成"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_group
+    args:
+      - [DPAD_RIGHT, DPAD_RIGHT, DPAD_UP, DPAD_UP, A, A, B]
+      - 0.5
+    dynamic_feature: null
+    native_overrides: []
+  - name: credits_shop
+    class_name: CreditsShop
+    doc: "金币购买页面"
+    feature: CREDITS
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: restart
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: game_home
+    class_name: GameHome
+    doc: "游戏home页面"
+    feature: "GARAGE.*PROFILE"
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: game_home_process
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: claim_reward
+    class_name: ClaimSeriesReward
+    doc: "领取奖励页面"
+    feature: "CLAIM SERIES REWARDS"
+    feature_zh: "领取系列赛奖励|赛季完赛奖励|立刻领取奖励"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A]
+    dynamic_feature: null
+    native_overrides: []
+  - name: season_reward
+    class_name: SeasonReward
+    doc: "赛季奖励页面"
+    feature: "SEASON REWARDS|BRONZE PACK|SILVER PACK|GOLD PACK|PLATINUM PACK|INSTANT REWARD"
+    feature_zh: "赛季奖励|青铜包|白银包|黄金包|铂金包|实物奖励"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A]
+    dynamic_feature: null
+    native_overrides: []
+  - name: completed_condition
+    class_name: CompletedCondition
+    doc: "完成所有条件页面"
+    feature: "COMPLETED.*EVERY REWARD CONDITION"
+    feature_zh: "完成.*所有"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: play_next_stage
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: scene_loading
+    class_name: SceneLoading
+    doc: "场景加载页面"
+    feature: ""
+    feature_zh: "狂野森车|狂里野森车|狂野车 竞速传奇|狂野飙车 竞速传奇"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: do_nothing
+    args: []
+    dynamic_feature: null
+    native_overrides: []
+  - name: next_button_page
+    class_name: NextButtonPage
+    doc: "有next按钮的页面"
+    feature: NEXT
+    feature_zh: ""
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: true
+    action: nextbutton_page_action
+    args: []
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+  - name: friends
+    class_name: Friends
+    doc: "Friends页面"
+    feature: "FRIENDS.*CLUB.*PLATFORM"
+    feature_zh: "好友.*俱乐部.*平台"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [B, 3]
+    dynamic_feature: null
+    native_overrides: []
+  - name: assemble
+    class_name: Assemble
+    doc: "组装页面"
+    feature: ""
+    feature_zh: "准备好打造零件"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A, 3]
+    dynamic_feature: null
+    native_overrides: []
+  - name: start_race
+    class_name: StartRace
+    doc: "开始比赛页面"
+    feature: ""
+    feature_zh: "准备好打造零件"
+    part_match: false
+    hot_page: false
+    next_page: null
+    host_page: false
+    page_instance: false
+    action: press_button
+    args: [A, 3]
+    dynamic_feature: null
+    native_overrides: [calc_weight]
+unregistered_page_ids:
+  - career_start_4
+  - game_menu
+  - legendary_hunt
+  - limited_series
+  - loading_carhunt
+  - star_up
+  - trial_series
+task_dispatch_pages:
+  - card_pack
+  - career
+  - career_start_2
+  - career_start_6
+  - carhunt
+  - coop_series
+  - custom_event
+  - daily_events
+  - game_home
+  - grand_prix
+  - legend_pass
+  - legendary_hunt
+  - limited_series
+  - multi_player
+  - season_series
+  - select_car
+  - showroom
+  - showroom_start
+  - special_events
+  - special_hunt
+  - special_hunt_start
+  - start_race
+  - trial_series
+  - world_series
+force_task_dispatch_pages:
+  - career
+  - daily_events
+  - game_home
+  - legend_pass
+  - multi_player
+  - special_events
+showroom_feature_car_mapping:
+  ASTON: "Aston Martin V12"
+  BMW: "BMW i8"
+  VOLKS: "Volkswagen W12"
+  FKP: "Sian FKP 37"
+  DEZ: "Renault Dezir"
+  Tre: "Renault TreZor"
+  CIV: "Honda Civic Type-R"
+  PROJECT: "Infiniti Project Black"
+  SAL: "SALEEN S1"
+  RS: "Renault RS.01"
+  EM: "LOTUS EMIRA"
+  MONZA: "Ferrari Monza SP1"
+  EP9: EP9
+  NAGA: "BOLWELL MK X NAGARI500"
+  CON: "Lamborghini Miura Concept"

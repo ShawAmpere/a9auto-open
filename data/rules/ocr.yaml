@@ -1,0 +1,518 @@
+# Externalized OCR crop definitions and predicate rules for a9auto-open.
+# All coordinates are normalized to a 1920x1080 reference frame.
+# Generated deterministically by scripts/migrate_assets.py.
+
+version: 1
+reference_resolution: [1920, 1080]
+white_threshold: 210
+white_pixel_threshold: 245
+edge_threshold: 0.1
+progress:
+  regex: "路程.*?(\\d{1,3})"
+  valid_range: [0, 100]
+  options:
+    replace: true
+    line_type: SINGLE_LINE
+    convert: L
+    threshold: 0.1
+  crops:
+    normal: [220, 110, 416, 150]
+    gauntlet: [188, 38, 403, 77]
+    bounty: [159, 88, 372, 132]
+  mode_crops:
+    "赏金竞速": [bounty]
+    "擂台": [gauntlet]
+    "多人一": [normal]
+    "多人二": [normal]
+    "特殊寻车": [normal]
+    "寻车": [normal]
+    SHOWROOM: [normal]
+    "生涯": [normal]
+    default: [normal, gauntlet, bounty]
+distance:
+  crop: [190, 40, 392, 77]
+  require_token: M
+  regex: "(\\d+)"
+  options:
+    replace: true
+    line_type: SINGLE_LINE
+    convert: L
+track:
+  locations:
+    - "旧金山"
+    - "苏格兰"
+    - "上海"
+    - "开罗"
+    - "美国中西部"
+    - "罗马"
+    - "喜马拉雅"
+    - "加勒比海"
+    - "大阪"
+    - "纽约"
+    - "内华达"
+    - "奥克兰"
+    - "布宜诺斯"
+    - "格陵兰"
+    - "巴黎"
+    - "托斯卡纳"
+    - "挪威"
+    - "新加坡"
+    - "芝加哥"
+    - "圣地亚哥"
+  special_modes:
+    "聚光灯":
+      tracken: Spotlight
+      trackcn: "聚光灯"
+      location: "特赛"
+    "赏金竞速":
+      tracken: Bounty
+      trackcn: "赏金竞速"
+      location: "特赛"
+  mode_crops:
+    "多人一":
+      primary:
+        crop: [1476, 85, 1884, 266]
+        line_type: MULTI_LINE
+        keep_white: false
+        replace: true
+    "多人二":
+      primary:
+        crop: [1476, 85, 1884, 266]
+        line_type: MULTI_LINE
+        keep_white: false
+        replace: true
+    "擂台":
+      primary:
+        crop: [205, 150, 600, 190]
+        line_type: SINGLE_LINE
+        keep_white: false
+        replace: true
+    "寻车":
+      primary:
+        crop: [420, 1025, 800, 1070]
+        line_type: SINGLE_LINE
+        keep_white: true
+        replace: true
+      fallback_concat:
+        - [420, 995, 700, 1030]
+        - [420, 1030, 700, 1065]
+    "特殊寻车":
+      primary:
+        crop: [85, 85, 700, 165]
+        line_type: SINGLE_LINE
+        keep_white: true
+        replace: true
+      fallback_concat:
+        - [85, 85, 700, 165]
+        - [85, 165, 700, 245]
+    "生涯":
+      primary:
+        crop: [30, 275, 700, 375]
+        line_type: SINGLE_LINE
+        keep_white: true
+        replace: true
+      fallback_concat:
+        - [30, 225, 700, 325]
+        - [30, 325, 700, 425]
+sign:
+  crop: [788, 132, 1113, 248]
+  edge_threshold: 0.05
+  template: logo.jpg
+  split_x: 100
+touchdriver:
+  crop: [100, 160, 420, 220]
+  options:
+    convert: L
+    replace: true
+    line_type: SINGLE_LINE
+  on_tokens: ["ON", "开"]
+  off_tokens: ["OFF", "关"]
+next:
+  crop: [1550, 910, 1760, 980]
+  options:
+    convert: L
+    replace: true
+    line_type: SINGLE_LINE
+  tokens: [NEXT, "继续"]
+race_result:
+  crop: [166, 782, 760, 825]
+  options:
+    convert: L
+    replace: true
+    line_type: SINGLE_LINE
+  tokens: ["排名"]
+extra_crops:
+  car_name:
+    crop: [300, 150, 750, 200]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  pos:
+    crop: [220, 50, 420, 100]
+    regex: "(\\d)/\\d"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  daily_claim:
+    crop: [1500, 720, 1750, 800]
+    tokens: ["领取", CLAIM]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+      convert: L
+  carhunt_page:
+    crop: [158, 107, 1300, 160]
+    tokens: ["寻车", "暴乱", "CAR HUNT"]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+      convert: L
+      edge_check: true
+  car_hunt:
+    crop: [100, 200, 1000, 300]
+    tokens: ["寻车", "暴乱", "CAR HUNT"]
+    options:
+      replace: true
+      convert: L
+  legendary_hunt:
+    crop: [100, 200, 1000, 350]
+    options:
+      replace: true
+      convert: L
+  custom_event:
+    crop: [100, 200, 1000, 350]
+    options:
+      replace: true
+      convert: L
+  play_button:
+    crop: [1600, 900, 1800, 950]
+    positive_tokens: [PLAY, "开始"]
+    negative_tokens: [SKIP, BLUE, "跳过", "图纸"]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+rules:
+  is_car_info:
+    - crop: [193, 340, 646, 391]
+      tokens: ["最大速度"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+  is_mp1:
+    - crop: [132, 393, 342, 430]
+      tokens: ["全球联赛"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+  is_mp2:
+    - crop: [125, 390, 325, 430]
+      tokens: ["赛季系列赛"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+    - crop: [174, 626, 381, 665]
+      tokens: ["系列赛"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+  is_mp3:
+    - crop: [121, 425, 307, 479]
+      tokens: ["合作比赛"]
+      options:
+        replace: true
+        line_type: SINGLE_LINE
+        edge_check: true
+  is_select_car:
+    - crop: [1748, 149, 1780, 172]
+      tokens: [R]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+    - crop: [1784, 207, 1813, 225]
+      tokens: [R]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+    - crop: [1748, 170, 1780, 191]
+      tokens: [R]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+    - crop: [1784, 207, 1826, 245]
+      tokens: [R]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
+  is_series:
+    - crop: [735, 300, 1185, 375]
+      tokens: [SERIES, "系列赛", "联赛"]
+      options:
+        replace: true
+        line_type: MULTI_LINE
+  is_mp_start:
+    - crop: [220, 55, 320, 105]
+      tokens: ["排名"]
+      options:
+        replace: true
+        line_type: SINGLE_LINE
+  is_ticket_page:
+    - crop: [779, 200, 1137, 335]
+      tokens: ["补充票券"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  has_free_ticket:
+    - crop: [514, 540, 943, 616]
+      tokens: [FREE, "免费"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  ticket_is_full:
+    - crop: [767, 559, 1138, 593]
+      tokens: ["已满", "足够"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_watch_ad:
+    - crop: [1215, 542, 1640, 623]
+      tokens: ["看广告", "浩广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_ticket_no_ad:
+    - crop: [1215, 542, 1640, 590]
+      tokens: ["无广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_ad_page:
+    - crop: [1808, 1036, 1920, 1080]
+      tokens: ["广告"]
+      options:
+        replace: true
+        line_type: SINGLE_LINE
+    - crop: [0, 1000, 150, 1075]
+      tokens: ["广告"]
+      options:
+        replace: true
+        line_type: SINGLE_LINE
+  is_gas_watch_ad:
+    - crop: [989, 536, 1435, 611]
+      tokens: ["看广告", "浩广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+    - crop: [943, 727, 1129, 777]
+      tokens: ["看广告", "浩广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_gas_no_ad:
+    - crop: [989, 536, 1435, 585]
+      tokens: ["无广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+    - crop: [943, 727, 1129, 777]
+      tokens: ["无广告"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  mp3_waiting:
+    - crop: [112, 966, 448, 1010]
+      tokens: ["等待"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+    - crop: [62, 1000, 351, 1060]
+      tokens: ["等待"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  mp3_waiting_end:
+    - crop: [400, 204, 685, 260]
+      tokens: ["等待"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  has_claim:
+    - crop: [735, 585, 1185, 655]
+      tokens: ["READY TO CLAIM"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  has_event_claim:
+    - crop: [1550, 930, 1780, 1000]
+      tokens: [CLAIM, "领取"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  in_home:
+    - crop: [300, 980, 1620, 1025]
+      tokens: ["生涯", "传奇通行证"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_milestone_reward:
+    - crop: [850, 43, 1045, 107]
+      tokens: ["恭喜"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_race_reward:
+    - crop: [461, 90, 727, 155]
+      tokens: ["奖励", "结果"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_scene_loading:
+    - crop: [724, 322, 1222, 399]
+      tokens: ["狂野"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_init_race:
+    - crop: [1534, 993, 1720, 1027]
+      tokens: ["初始化"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_search_player:
+    - crop: [795, 861, 1143, 903]
+      tokens: ["搜索"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_team_race:
+    - crop: [123, 142, 476, 241]
+      tokens: ["团队"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_completed_condition:
+    - crop: [845, 377, 1119, 417]
+      tokens: ["所有"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_showroom:
+    - crop: [224, 650, 392, 693]
+      tokens: ["需要"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_showroom_start:
+    - crop: [59, 77, 408, 123]
+      tokens: ["阶段"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_star_up:
+    - crop: [1565, 887, 1700, 935]
+      tokens: ["升星"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_showroom_unlock:
+    - crop: [1295, 670, 1802, 712]
+      tokens: ["你需要"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_shop:
+    - crop: [254, 159, 435, 214]
+      tokens: ["商店"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_card_pack:
+    - crop: [858, 198, 1066, 250]
+      tokens: ["车库包"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_fill_gas:
+    - crop: [345, 290, 519, 343]
+      tokens: ["已耗尽"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+    - crop: [842, 200, 1040, 286]
+      tokens: ["快进"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_confirm_time:
+    - crop: [1494, 917, 1760, 972]
+      tokens: ["确认用时"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  connect_error:
+    - crop: [800, 310, 1150, 390]
+      tokens: ["连接错误"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_quit_game:
+    - crop: [810, 310, 1150, 400]
+      tokens: ["退出游戏"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  is_play_disabled:
+    - crop: [1458, 154, 1640, 182]
+      tokens: ["要求"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE

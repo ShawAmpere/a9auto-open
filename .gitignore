@@ -1,0 +1,26 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/pyinstaller_work/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime logs & local user configs
+logs/
+config.yaml
+config.toml
+!data/config.default.yaml
+
+# OS / IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

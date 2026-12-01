@@ -1,0 +1,1324 @@
+[
+  {
+    "tracken": "DOWNTOWN RISE",
+    "trackcn": "市中心高架桥",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "THE CITY BY THE BAY",
+    "trackcn": "临湾城市",
+    "location": "旧金山",
+    "track_lite": "临湾"
+  },
+  {
+    "tracken": "ROLLER",
+    "trackcn": "云霄飞车",
+    "location": "旧金山",
+    "track_lite": "飞车"
+  },
+  {
+    "tracken": "STREETS OF",
+    "trackcn": "旧金山街道",
+    "location": "旧金山",
+    "track_lite": "街道"
+  },
+  {
+    "tracken": "TUNNEL JAM",
+    "trackcn": "拥堵隧道",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "RUSH MINUTE",
+    "trackcn": "尖峰时刻",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "BRIDGE VIEW",
+    "trackcn": "大桥景观",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "BRIDGE FINALE",
+    "trackcn": "大桥决战",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "CITY DASH",
+    "trackcn": "城市狂飙",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "WATERSIDE",
+    "trackcn": "水滨",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "THE TUNNEL",
+    "trackcn": "隧道",
+    "location": "旧金山",
+    "track_lite": "隧道"
+  },
+  {
+    "tracken": "RAILROAD BUSTLE",
+    "trackcn": "喧闹铁路",
+    "location": "旧金山"
+  },
+  {
+    "tracken": "THE PATH OF THE WIND",
+    "trackcn": "风之小径",
+    "location": "苏格兰",
+    "track_lite": "小径"
+  },
+  {
+    "tracken": "ANCIENT RUINS",
+    "trackcn": "古代遗迹",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "WILDLANDS",
+    "trackcn": "荒地",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "THE CAVE",
+    "trackcn": "洞穴",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "WINDMILLS",
+    "trackcn": "风车",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "FREEDOM ROUTE",
+    "trackcn": "自由路线",
+    "location": "苏格兰",
+    "track_lite": "自由"
+  },
+  {
+    "tracken": "LIGHTHOUSE",
+    "trackcn": "灯塔",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "THE ENCHANTED ISLAND",
+    "trackcn": "魔法岛屿",
+    "location": "苏格兰",
+    "track_lite": "魔法"
+  },
+  {
+    "tracken": "ROCKY VALLEY",
+    "trackcn": "岩石山谷",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "GHOST SHIPS",
+    "trackcn": "幽灵船",
+    "location": "苏格兰"
+  },
+  {
+    "tracken": "THE PEARL",
+    "trackcn": "东方明珠",
+    "location": "上海",
+    "track_lite": "明珠"
+  },
+  {
+    "tracken": "SHEN CITY",
+    "trackcn": "申城",
+    "location": "上海"
+  },
+  {
+    "tracken": "NANJING STROLL",
+    "trackcn": "漫步南京路",
+    "location": "上海"
+  },
+  {
+    "tracken": "PUDONG RISE",
+    "trackcn": "浦东崛起",
+    "location": "上海"
+  },
+  {
+    "tracken": "PEOPLE SQUARE DASH",
+    "trackcn": "人民广场狂飙",
+    "location": "上海",
+    "track_lite": "广场"
+  },
+  {
+    "tracken": "SHOPPING SPREE",
+    "trackcn": "购物狂欢",
+    "location": "上海"
+  },
+  {
+    "tracken": "REACH FOR",
+    "trackcn": "触摸天空",
+    "location": "上海",
+    "track_lite": "触摸"
+  },
+  {
+    "tracken": "FUTURE ROAD",
+    "trackcn": "未来之路",
+    "location": "上海"
+  },
+  {
+    "tracken": "PEARL OF THE EAST",
+    "trackcn": "东方巴黎",
+    "location": "上海",
+    "track_lite": "巴黎"
+  },
+  {
+    "tracken": "DOUBLE ROUNDABOUT",
+    "trackcn": "双重环道",
+    "location": "上海",
+    "track_lite": "双重"
+  },
+  {
+    "tracken": "URBAN BLAZE",
+    "trackcn": "城市烈焰",
+    "location": "开罗"
+  },
+  {
+    "tracken": "NILE RIVER",
+    "trackcn": "尼罗河",
+    "location": "开罗"
+  },
+  {
+    "tracken": "ANCIENT WONDERS",
+    "trackcn": "古老奇观",
+    "location": "开罗"
+  },
+  {
+    "tracken": "PHARAOH GAMES",
+    "trackcn": "法老游戏",
+    "location": "开罗"
+  },
+  {
+    "tracken": "SCENIC ROUTE",
+    "trackcn": "景观公路",
+    "location": "开罗"
+  },
+  {
+    "tracken": "SCENIC ROUTE",
+    "trackcn": "观光路线",
+    "location": "开罗"
+  },
+  {
+    "tracken": "THOUSAND",
+    "trackcn": "尖塔耸立",
+    "location": "开罗",
+    "track_lite": "尖塔"
+  },
+  {
+    "tracken": "EGYPTIAN WONDER",
+    "trackcn": "埃及奇观",
+    "location": "开罗"
+  },
+  {
+    "tracken": "BACKBURNER",
+    "trackcn": "次等界限",
+    "location": "开罗"
+  },
+  {
+    "tracken": "SUBTERRANEAN DASH",
+    "trackcn": "地下冲刺",
+    "location": "开罗"
+  },
+  {
+    "tracken": "CAIRO TOWER FINISH",
+    "trackcn": "开罗塔终点",
+    "location": "开罗"
+  },
+  {
+    "tracken": "A KING REVIVAL",
+    "trackcn": "国王的复兴",
+    "location": "开罗"
+  },
+  {
+    "tracken": "GEZIRA LSLAND",
+    "trackcn": "杰基拉岛",
+    "location": "开罗"
+  },
+  {
+    "tracken": "WHIRLWIND",
+    "trackcn": "旋风弯道",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "TRANS",
+    "trackcn": "横贯大陆赛事",
+    "location": "美国中西部",
+    "track_lite": "横贯"
+  },
+  {
+    "tracken": "CANYON LAUNCH",
+    "trackcn": "峡谷飞驰",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "GOLD RUSH",
+    "trackcn": "淘金狂飙",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "US WILDERNESS",
+    "trackcn": "美国荒野",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "NAVAJO NATION",
+    "trackcn": "印第安国度",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "HAY BAIL",
+    "trackcn": "黄金草岸",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "COVERED BRIDGE",
+    "trackcn": "廊桥",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "ROLLING MOTORWAY",
+    "trackcn": "曲直高速",
+    "location": "美国中西部",
+    "track_lite": "曲直"
+  },
+  {
+    "tracken": "TIME TRAVEL",
+    "trackcn": "时间旅行",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "TWISTER!",
+    "trackcn": "龙卷风",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "TRAINSPOTTER",
+    "trackcn": "铁道迷",
+    "location": "美国中西部"
+  },
+  {
+    "tracken": "TIBER STREAM",
+    "trackcn": "台伯河激流",
+    "location": "罗马"
+  },
+  {
+    "tracken": "ANCIENT ROME",
+    "trackcn": "古罗马",
+    "location": "罗马"
+  },
+  {
+    "tracken": "THE ETERNAL CITY",
+    "trackcn": "永恒之城",
+    "location": "罗马"
+  },
+  {
+    "tracken": "PANTHEON SPLIT",
+    "trackcn": "万神殿岔路",
+    "location": "罗马"
+  },
+  {
+    "tracken": "CAPITAL OF",
+    "trackcn": "世界大都会",
+    "location": "罗马",
+    "track_lite": "世界"
+  },
+  {
+    "tracken": "SAINT PETER",
+    "trackcn": "圣彼得狂飙",
+    "location": "罗马",
+    "track_lite": "圣彼得"
+  },
+  {
+    "tracken": "COMPLETE TOUR",
+    "trackcn": "完整旅途",
+    "location": "罗马"
+  },
+  {
+    "tracken": "ALTERNATE ROUTE",
+    "trackcn": "迂回路线",
+    "location": "罗马"
+  },
+  {
+    "tracken": "COMPLETE TOUR",
+    "trackcn": "完成巡回赛",
+    "location": "罗马"
+  },
+  {
+    "tracken": "TIBER CROSS",
+    "trackcn": "穿越台伯河",
+    "location": "罗马"
+  },
+  {
+    "tracken": "BREAD AND CIRCUSES",
+    "trackcn": "旧时风情",
+    "location": "罗马",
+    "track_lite": "旧时"
+  },
+  {
+    "tracken": "ROMAN TUMBLE",
+    "trackcn": "跌宕罗马",
+    "location": "罗马"
+  },
+  {
+    "tracken": "ROMAN BYROADS",
+    "trackcn": "罗马小道",
+    "location": "罗马"
+  },
+  {
+    "tracken": "DIPPING DOWN",
+    "trackcn": "坠落",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "CAVE HEAT",
+    "trackcn": "洞穴热浪",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "MOUNTAIN POLES",
+    "trackcn": "山巅",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "DOWNHILL RUN",
+    "trackcn": "山地速降",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "CLIFFHANGER",
+    "trackcn": "悬崖峭壁",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "FROZEN ROUTE",
+    "trackcn": "冰封路径",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "THE LAND OF SNOW",
+    "trackcn": "冰雪大地",
+    "location": "喜马拉雅",
+    "track_lite": "冰雪"
+  },
+  {
+    "tracken": "ASPHALT CAVE",
+    "trackcn": "狂飙洞穴",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "SNOW VAULT",
+    "trackcn": "冰封地堡",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "LANDSLIDE",
+    "trackcn": "山崩",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "LEAP OF FAITH",
+    "trackcn": "信仰之跃",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "FREEFALL",
+    "trackcn": "自由落体",
+    "location": "喜马拉雅"
+  },
+  {
+    "tracken": "BEACH LANDING",
+    "trackcn": "海滩登陆",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "THUNDERING",
+    "trackcn": "雷鸣之始",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "PARADISE",
+    "trackcn": "天堂度假村",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "PIER PRESSURE",
+    "trackcn": "桥墩压力",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "INCLUSIVE",
+    "trackcn": "包罗万象",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "ISLAND TOUR",
+    "trackcn": "环岛之旅",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "HOTEL ROAD",
+    "trackcn": "酒店大道",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "HELL VALE",
+    "trackcn": "地狱谷",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "RESORT DASH",
+    "trackcn": "胜地冲刺",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "ISLET RACE",
+    "trackcn": "小岛竞速",
+    "location": "加勒比海"
+  },
+  {
+    "tracken": "REFINED FINISH",
+    "trackcn": "完美收尾",
+    "location": "大阪"
+  },
+  {
+    "tracken": "REVOLUTION",
+    "trackcn": "工业革命",
+    "location": "大阪"
+  },
+  {
+    "tracken": "MOAT FINALE",
+    "trackcn": "护城河",
+    "location": "大阪"
+  },
+  {
+    "tracken": "WELCOME TO OSAKA",
+    "trackcn": "大阪欢迎你",
+    "location": "大阪"
+  },
+  {
+    "tracken": "LARGE HILL",
+    "trackcn": "大型丘陵",
+    "location": "大阪"
+  },
+  {
+    "tracken": "KITA RUN",
+    "trackcn": "一路向北",
+    "location": "大阪"
+  },
+  {
+    "tracken": "BUDDING START",
+    "trackcn": "崭露头角",
+    "location": "大阪"
+  },
+  {
+    "tracken": "NANIWA TOUR",
+    "trackcn": "逐浪之旅",
+    "location": "大阪"
+  },
+  {
+    "tracken": "RAT RACE",
+    "trackcn": "急速之争",
+    "location": "大阪"
+  },
+  {
+    "tracken": "SAKURA CASTLE",
+    "trackcn": "樱花城堡",
+    "location": "大阪"
+  },
+  {
+    "tracken": "MEIJI RUSH",
+    "trackcn": "明治冲击",
+    "location": "大阪"
+  },
+  {
+    "tracken": "NAMBA PARK",
+    "trackcn": "难波公园",
+    "location": "大阪"
+  },
+  {
+    "tracken": "UPTOWN",
+    "trackcn": "住宅区",
+    "location": "纽约"
+  },
+  {
+    "tracken": "LEAPS",
+    "trackcn": "极速飞跃",
+    "location": "纽约"
+  },
+  {
+    "tracken": "THE CITY THAT NEVER SLEEPS",
+    "trackcn": "不夜城",
+    "location": "纽约"
+  },
+  {
+    "tracken": "QUANTUM JUMPS",
+    "trackcn": "量子跃迁",
+    "location": "纽约"
+  },
+  {
+    "tracken": "SUBWAY",
+    "trackcn": "地铁冲浪",
+    "location": "纽约"
+  },
+  {
+    "tracken": "URBAN EXODUS",
+    "trackcn": "撤离城市",
+    "location": "纽约"
+  },
+  {
+    "tracken": "SIGHTSEEING",
+    "trackcn": "观光游览",
+    "location": "纽约"
+  },
+  {
+    "tracken": "AIRROPPED",
+    "trackcn": "空投",
+    "location": "纽约"
+  },
+  {
+    "tracken": "ZEPPELIN RACE",
+    "trackcn": "飞艇竞速",
+    "location": "纽约"
+  },
+  {
+    "tracken": "FRIENDLY NEIGHBORHOOD",
+    "trackcn": "睦邻友好",
+    "location": "纽约"
+  },
+  {
+    "tracken": "A RUN IN THE PARK",
+    "trackcn": "公园竞速",
+    "location": "纽约"
+  },
+  {
+    "tracken": "WALL STREET RIDE",
+    "trackcn": "闯荡华尔街",
+    "location": "纽约"
+  },
+  {
+    "tracken": "DESERT RUN",
+    "trackcn": "沙漠狂奔",
+    "location": "内华达",
+    "track_lite": "沙漠狂"
+  },
+  {
+    "tracken": "THE CURVE",
+    "trackcn": "弯道争霸",
+    "location": "内华达"
+  },
+  {
+    "tracken": "DESERT DRIFT",
+    "trackcn": "沙漠漂移",
+    "location": "内华达"
+  },
+  {
+    "tracken": "DESERT LIFE",
+    "trackcn": "沙漠生命",
+    "location": "内华达"
+  },
+  {
+    "tracken": "DAM BUSTER",
+    "trackcn": "大坝克星",
+    "location": "内华达"
+  },
+  {
+    "tracken": "LONG RUN",
+    "trackcn": "长路漫漫",
+    "location": "内华达"
+  },
+  {
+    "tracken": "SPRINT FINISH",
+    "trackcn": "终点冲刺",
+    "location": "内华达"
+  },
+  {
+    "tracken": "THE NARROWS",
+    "trackcn": "狭路争霸",
+    "location": "内华达"
+  },
+  {
+    "tracken": "WINDING ROAD",
+    "trackcn": "蜿蜒之路",
+    "location": "内华达",
+    "track_lite": "之路"
+  },
+  {
+    "tracken": "HAIRPIN SPRINT",
+    "trackcn": "发夹弯冲刺",
+    "location": "内华达"
+  },
+  {
+    "tracken": "BRIDGE TO BRIDGE",
+    "trackcn": "桥间争霸",
+    "location": "内华达"
+  },
+  {
+    "tracken": "TUNNEL SPRINT",
+    "trackcn": "隧道冲刺",
+    "location": "内华达"
+  },
+  {
+    "tracken": "AUCKLAND TRACK",
+    "trackcn": "奥克兰赛道",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "STARTING GRID",
+    "trackcn": "起跑排位",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "OUT OF BOUNDS",
+    "trackcn": "越界",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "INDUSTRIAL",
+    "trackcn": "工业区竞速",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "STRAIGHTS",
+    "trackcn": "弯直交错",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "UNDER CONSTRUCTION",
+    "trackcn": "建造施工",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "THE CIRCUIT",
+    "trackcn": "环道",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "REVERSE CIRCUIT",
+    "trackcn": "反向赛道",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "SIDE VIEW",
+    "trackcn": "侧面视角",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "TOP RUN",
+    "trackcn": "极速前进",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "STRAIGHT SPRINT",
+    "trackcn": "勇往直前",
+    "location": "奥克兰"
+  },
+  {
+    "tracken": "FOOTBALL",
+    "trackcn": "足球与政治",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "HARBOR RUN",
+    "trackcn": "港口狂飙",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "STADIUM LAP",
+    "trackcn": "体育场跑道",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "BIG PASSIONS",
+    "trackcn": "澎湃激情",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "PURPLE BOULEVARD",
+    "trackcn": "紫色大道",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "ROUND THE CITY",
+    "trackcn": "环城赛道",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "CITY CRUISE",
+    "trackcn": "全城巡游",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "CROSSTOWN RIVALS",
+    "trackcn": "同城宿敌",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "THROUGH THE PARK",
+    "trackcn": "公园游览",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "NEW CITY",
+    "trackcn": "新城区",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "OLD CITY",
+    "trackcn": "旧城区",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "TO THE DOCKS",
+    "trackcn": "前往码头",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "CROSSTOWN",
+    "trackcn": "穿越城市",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "LA BOCA",
+    "trackcn": "拉博卡区",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "WATER RUN",
+    "trackcn": "奔流不息",
+    "location": "布宜诺斯"
+  },
+  {
+    "tracken": "FIRE",
+    "trackcn": "冰与火",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "VOLCANO RUN",
+    "trackcn": "火山狂飙",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "ICE ROAD CIRCUIT",
+    "trackcn": "冰路环线",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "AIRPORT ESCAPE",
+    "trackcn": "逃离机场",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "ICEBERGS",
+    "trackcn": "冰山和熔岩",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "COASTAL LOOP",
+    "trackcn": "沿海环道",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "SLIPPERY WHEN ICY",
+    "trackcn": "冰寒路滑",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "ICY LOOP",
+    "trackcn": "寒冰环道",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "COASTAL ICE",
+    "trackcn": "系岸浮水",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "ESCAPE THE LAVA",
+    "trackcn": "逃离熔岩",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "JOURNEY TO THE CENTER",
+    "trackcn": "中心之旅",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "THROUGH THE CENTER",
+    "trackcn": "穿越中心",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "OUT OF THE CENTER",
+    "trackcn": "偏离中心",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "ICE BREAKERS",
+    "trackcn": "破冰者",
+    "location": "格陵兰"
+  },
+  {
+    "tracken": "BRIDGES OF PARIS",
+    "trackcn": "巴黎桥",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "THROUGH THE CITY",
+    "trackcn": "穿越城市",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "PARASOL RUN",
+    "trackcn": "阳伞赛道",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "ARC DE TRIOMPHE",
+    "trackcn": "凯旋门",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "METROPOLITAIN",
+    "trackcn": "大都市",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "SACRED HEART",
+    "trackcn": "神圣之心",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "TO THE SEINE",
+    "trackcn": "前往塞纳河",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "PARIS CIRCLE",
+    "trackcn": "巴黎环道",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "METRO",
+    "trackcn": "地铁",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "TO THE EIFFEL",
+    "trackcn": "驶向埃菲尔",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "ALONE THE SEINE",
+    "trackcn": "塞纳河岸",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "NOTRE DAME",
+    "trackcn": "巴黎圣母院",
+    "location": "巴黎"
+  },
+  {
+    "tracken": "FULL JOURNEY",
+    "trackcn": "完美之旅",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "FULL CIRCUIT ODYSSEY",
+    "trackcn": "奥德赛环线",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "OVER THE HILLS",
+    "trackcn": "越过山丘",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "CASTLE CREST",
+    "trackcn": "城堡之巅",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "HILLTOP VILLAGE",
+    "trackcn": "山顶村落",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "VINEYARD TOWNSCAPE",
+    "trackcn": "小镇葡萄园",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "FOREST HEIGHTS",
+    "trackcn": "密林高地",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "TIMELESS PATHWAY",
+    "trackcn": "永恒之径",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "RIVERSIDE CITADEL",
+    "trackcn": "河畔城堡",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "VERSATILE TRAIL",
+    "trackcn": "多地形小道",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "RIVERINE LAUNCH",
+    "trackcn": "河滨疾驰",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "VINEYARD VOYAGE",
+    "trackcn": "畅游葡萄园",
+    "location": "托斯卡纳"
+  },
+  {
+    "tracken": "SKYBORNE ODYSSEY",
+    "trackcn": "碧霄奇遇",
+    "location": "挪威"
+  },
+  {
+    "tracken": "FUTURE HYMN",
+    "trackcn": "未来赞美诗",
+    "location": "挪威"
+  },
+  {
+    "tracken": "SPARKLING RUSH",
+    "trackcn": "闪耀疾风",
+    "location": "挪威"
+  },
+  {
+    "tracken": "BEYOND BOUNDARIES",
+    "trackcn": "超越界限",
+    "location": "挪威"
+  },
+  {
+    "tracken": "SOARING HEIGHTS",
+    "trackcn": "翱翔天际",
+    "location": "挪威",
+    "track_lite": "天际"
+  },
+  {
+    "tracken": "TUNNEL THRILLS",
+    "trackcn": "惊险隧道",
+    "location": "挪威"
+  },
+  {
+    "tracken": "PATHWAY TO",
+    "trackcn": "康庄大道",
+    "location": "挪威"
+  },
+  {
+    "tracken": "AIRBORNE SURGE",
+    "trackcn": "极速升空",
+    "location": "挪威"
+  },
+  {
+    "tracken": "BOLT OF SPEED",
+    "trackcn": "神速霹雳",
+    "location": "挪威"
+  },
+  {
+    "tracken": "WINDS OF CHANGE",
+    "trackcn": "变幻之风",
+    "location": "挪威"
+  },
+  {
+    "tracken": "FUTURE FUSION",
+    "trackcn": "未来融合",
+    "location": "挪威"
+  },
+  {
+    "tracken": "ROCKETING",
+    "trackcn": "飞向未来",
+    "location": "挪威"
+  },
+  {
+    "tracken": "WAVE RIDER",
+    "trackcn": "浪花骑士",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "NIGHTTIME THRILLS",
+    "trackcn": "激情之夜",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "CONCERT COASTLINE",
+    "trackcn": "海岸音乐会",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "OCTO HORIZON ROUTE",
+    "trackcn": "八方地平线",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "ISLAND ADVENTURE",
+    "trackcn": "海岛冒险",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "HILLTOP HAVOC",
+    "trackcn": "山顶浩劫",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "BEACHSIDE BLITZ",
+    "trackcn": "海滨突击",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "FUNFAIR FRENZY",
+    "trackcn": "游乐场狂欢",
+    "location": "新加坡"
+  },
+  {
+    "tracken": "SKYWARD",
+    "trackcn": "冲破天际",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "WINDCUT",
+    "trackcn": "风削之巅",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "ROOFTOP",
+    "trackcn": "屋顶轮盘",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "VERTIGO",
+    "trackcn": "极速眩晕 ",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "EDGE",
+    "trackcn": "边缘疾驰",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "WINDSHADOW",
+    "trackcn": "风影穿梭",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "VELOCITY",
+    "trackcn": "速度狩猎",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "LOOP LIGHTNING",
+    "trackcn": "闪电环道",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "URBAN CURVES",
+    "trackcn": "城市弯道",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "SPIREBOUND SURGE",
+    "trackcn": "尖峰冲刺",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "LRONCLAD DESCENT",
+    "trackcn": "铁甲疾滑",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "ECHO DRIFT",
+    "trackcn": "回声漂移",
+    "location": "芝加哥"
+  },
+  {
+    "tracken": "SANDS",
+    "trackcn": "钢铁沙漠",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "THE PORTAL RUN",
+    "trackcn": "传送门狂飙",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "HARBOR RUN2",
+    "trackcn": "港口狂飙",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "CARRIER BREAK",
+    "trackcn": "航母突围",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "JUMP POINT DELTA",
+    "trackcn": "飞跃三角洲",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "PACIFIC TO PYRAMID",
+    "trackcn": "从太平洋",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "INDUSTRIAL SURGE",
+    "trackcn": "工业区极驰",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "DOCKSIDE DRIFT",
+    "trackcn": "码头漂移",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "L.A.OVERRIDE",
+    "trackcn": "洛杉矶超越赛",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "NEON MIRAGE",
+    "trackcn": "霓虹幻影",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "PACIFIC RAMPAGE",
+    "trackcn": "太平洋爆冲",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "CONTAINER CHAOS",
+    "trackcn": "集装箱风暴",
+    "location": "圣地亚哥"
+  },
+  {
+    "tracken": "GLOOMSPIRE HOLLOW",
+    "trackcn": "幽暗山谷",
+    "location": "印度"
+  },
+  {
+    "tracken": "HOLI HAVOC",
+    "trackcn": "胡里节狂潮",
+    "location": "印度"
+  },
+  {
+    "tracken": "WHISPERING FALLS RUN",
+    "trackcn": "低语瀑布道",
+    "location": "印度"
+  },
+  {
+    "tracken": "SPICE CIRCUIT",
+    "trackcn": "香料环道",
+    "location": "印度"
+  },
+  {
+    "tracken": "TEA RUSH",
+    "trackcn": "极速茶道",
+    "location": "印度"
+  },
+  {
+    "tracken": "VILLAGE FESTIVITY RACE",
+    "trackcn": "乡村庆典赛",
+    "location": "印度"
+  },
+  {
+    "tracken": "FLYING THROUGH CASCADES",
+    "trackcn": "飞跃瀑布",
+    "location": "印度"
+  },
+  {
+    "tracken": "TIGRA TRAIL",
+    "trackcn": "泰格小径",
+    "location": "印度"
+  },
+  {
+    "tracken": "FIELDS OF VELOCITY",
+    "trackcn": "疾速原野",
+    "location": "印度"
+  },
+  {
+    "tracken": "FAST AND COLORFUL",
+    "trackcn": "炫彩飞驰",
+    "location": "印度"
+  },
+  {
+    "tracken": "ROCK TERRAIN",
+    "trackcn": "崎岖岩道",
+    "location": "印度"
+  },
+  {
+    "tracken": "GRAVEL GROOVES",
+    "trackcn": "砾石沟壑",
+    "location": "印度"
+  },
+  {
+    "tracken": "VALLEY RING",
+    "trackcn": "山谷环道",
+    "location": "富士山"
+  },
+  {
+    "tracken": "SHIZOKA BACKGROUND",
+    "trackcn": "静冈风情",
+    "location": "富士山"
+  },
+  {
+    "tracken": "FUJI FARM ROUTE",
+    "trackcn": "富士农场小径",
+    "location": "富士山"
+  },
+  {
+    "tracken": "PADDY LOOP",
+    "trackcn": "稻田环道",
+    "location": "富士山"
+  },
+  {
+    "tracken": "OCEAN VILLAGE RUSH",
+    "trackcn": "海洋村冲刺",
+    "location": "富士山"
+  },
+  {
+    "tracken": "CASTLE BAY CIRCUIT",
+    "trackcn": "城堡湾环道",
+    "location": "富士山"
+  },
+  {
+    "tracken": "INTO THE VALLEY",
+    "trackcn": "深入山谷",
+    "location": "富士山"
+  },
+  {
+    "tracken": "ACROSS THE HEIGHTS",
+    "trackcn": "穿越高地",
+    "location": "富士山"
+  },
+  {
+    "tracken": "VALLEY RUSH",
+    "trackcn": "村庄竞速",
+    "location": "富士山"
+  },
+  {
+    "tracken": "SEASIDE EXPRESS",
+    "trackcn": "海滨疾驰",
+    "location": "富士山"
+  },
+  {
+    "tracken": "BULLET TRAIN SPRINT",
+    "trackcn": "极速列车",
+    "location": "富士山"
+  },
+  {
+    "tracken": "COUNTRYSIDE SPRINT",
+    "trackcn": "乡间冲刺",
+    "location": "富士山"
+  }
+]
