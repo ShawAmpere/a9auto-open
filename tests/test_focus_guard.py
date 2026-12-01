@@ -215,3 +215,47 @@ def test_kill_switch_triggers_release_all_via_hotkey_and_atexit() -> None:
         assert backend.release_all_count >= 2
     finally:
         ks.stop()
+
+
+def test_vigem_setup_guidance_granular_driver_and_vgamepad_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+    import sys
+    from a9auto.input import vigem
+
+    monkeypatch.setattr(vigem.sys, "platform", "win32")
+
+    # Case 1: Driver present, vgamepad missing
+    monkeypatch.setattr(vigem, "_detect_vigem_driver", lambda: True)
+    monkeypatch.setitem(sys.modules, "vgamepad", None)
+    real_import = builtins.__import__
+
+    def _block_vgamepad(name, *args, **kwargs):
+        if name == "vgamepad":
+            raise ImportError("vgamepad missing")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_vgamepad)
+    g_missing_pkg = vigem.get_vigem_setup_guidance()
+    assert g_missing_pkg["installed"] is False
+    assert g_missing_pkg["driver_installed"] is True
+    assert g_missing_pkg["vgamepad_installed"] is False
+    assert "vgamepad" in g_missing_pkg["message"]
+    assert "download_url" in g_missing_pkg
+    assert "installer_path" in g_missing_pkg
+
+    # Case 2: Both driver and vgamepad present
+    monkeypatch.setattr(builtins, "__import__", real_import)
+    monkeypatch.setitem(sys.modules, "vgamepad", object())
+    g_ready = vigem.get_vigem_setup_guidance()
+    assert g_ready["installed"] is True
+    assert g_ready["driver_installed"] is True
+    assert g_ready["vgamepad_installed"] is True
+
+    # Case 3: Driver missing, vgamepad present
+    monkeypatch.setattr(vigem, "_detect_vigem_driver", lambda: False)
+    g_no_driver = vigem.get_vigem_setup_guidance()
+    assert g_no_driver["installed"] is False
+    assert g_no_driver["driver_installed"] is False
+    assert g_no_driver["vgamepad_installed"] is True

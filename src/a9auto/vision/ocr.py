@@ -391,11 +391,22 @@ class OcrEngine:
                 ) from exc
 
             kwargs: dict[str, Any] = {}
-            if self.models_dir is not None and self.models_dir.is_dir():
-                det_path = _find_model_file(self.models_dir, ("*det*.onnx",))
-                rec_path = _find_model_file(self.models_dir, ("*rec*.onnx",))
-                cls_path = _find_model_file(self.models_dir, ("*cls*.onnx",))
-                keys_path = _find_model_file(self.models_dir, ("*keys*.txt", "*dict*.txt"))
+            models_dir = self.models_dir
+            if models_dir is None:
+                try:
+                    from a9auto.config import resolve_project_root
+
+                    candidate = resolve_project_root() / "models"
+                    if candidate.is_dir():
+                        models_dir = candidate
+                except Exception:
+                    pass
+
+            if models_dir is not None and models_dir.is_dir():
+                det_path = _find_model_file(models_dir, ("*det*.onnx",))
+                rec_path = _find_model_file(models_dir, ("*rec*.onnx",))
+                cls_path = _find_model_file(models_dir, ("*cls*.onnx",))
+                keys_path = _find_model_file(models_dir, ("*keys*.txt", "*dict*.txt"))
                 if det_path:
                     kwargs["det_model_path"] = det_path
                 if rec_path:
@@ -404,7 +415,7 @@ class OcrEngine:
                     kwargs["cls_model_path"] = cls_path
                 if keys_path:
                     kwargs["rec_keys_path"] = keys_path
-                logger.info("Initializing RapidOCR with external models_dir=%s (%s)", self.models_dir, list(kwargs.keys()))
+                logger.info("Initializing RapidOCR with external models_dir=%s (%s)", models_dir, list(kwargs.keys()))
             else:
                 logger.info("Initializing RapidOCR with package-bundled ONNX models")
 

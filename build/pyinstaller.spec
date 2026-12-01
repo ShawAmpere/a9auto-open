@@ -8,6 +8,7 @@ RapidOCR ONNX models without rebuilding.
 """
 
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_all
 
 SPEC_DIR = Path(SPECPATH).resolve()
 REPO_ROOT = SPEC_DIR.parent
@@ -15,6 +16,7 @@ SRC_DIR = REPO_ROOT / "src"
 STATIC_DIR = SRC_DIR / "a9auto" / "web" / "static"
 
 datas = []
+binaries = []
 if STATIC_DIR.is_dir():
     datas.append((str(STATIC_DIR), "a9auto/web/static"))
 
@@ -60,7 +62,34 @@ hiddenimports = [
     "uvicorn.protocols.websockets.auto",
     "uvicorn.lifespan",
     "uvicorn.lifespan.on",
+    # pywin32 Win32 API bindings
+    "win32gui",
+    "win32con",
+    "win32api",
+    "win32process",
+    "pywintypes",
+    "pyclipper",
+    "shapely",
 ]
+
+# Bundle Windows native runtime dependencies cleanly via PyInstaller hooks:
+# - vgamepad (includes ViGEmClient.dll)
+# - windows_capture (includes windows_capture.pyd)
+# - onnxruntime (includes onnxruntime.dll / providers_shared / pybind11_state.pyd)
+# - rapidocr_onnxruntime (config.yaml + submodules; exclude duplicated .onnx weights
+#   because models/ is externalized alongside dist/a9auto/a9auto.exe)
+for _pkg, _skip_onnx in (
+    ("vgamepad", False),
+    ("windows_capture", False),
+    ("onnxruntime", True),
+    ("rapidocr_onnxruntime", True),
+):
+    _d, _b, _h = collect_all(_pkg)
+    if _skip_onnx:
+        _d = [(src, dst) for src, dst in _d if not src.lower().endswith(".onnx")]
+    datas += _d
+    binaries += _b
+    hiddenimports += _h
 
 excludes = [
     "tkinter",
@@ -80,7 +109,7 @@ excludes = [
 a = Analysis(
     [str(SRC_DIR / "a9auto" / "__main__.py")],
     pathex=[str(SRC_DIR)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

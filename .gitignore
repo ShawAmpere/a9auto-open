@@ -20,6 +20,12 @@ data/config.yaml
 config.toml
 !data/config.default.yaml
 
+# Large external ONNX model weights (synced locally from rapidocr-onnxruntime)
+models/*.onnx
+models/**/*.onnx
+!models/README.md
+!models/.gitkeep
+
 # OS / IDE metadata
 .DS_Store
 Thumbs.db

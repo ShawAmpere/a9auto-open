@@ -95,23 +95,37 @@ def locate_vigem_installer(search_dirs: Sequence[Path | str] | None = None) -> P
     return None
 
 
+def _detect_vigem_driver() -> bool:
+    """Return True iff the Windows ViGEmBus kernel driver is present."""
+    if sys.platform != "win32":
+        return False
+    driver_sys = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "drivers" / "ViGEmBus.sys"
+    if driver_sys.exists():
+        return True
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\ViGEmBus"):
+            return True
+    except OSError:
+        return False
+
+
+def _detect_vgamepad_package() -> bool:
+    """Return True iff the Python `vgamepad` package can be imported."""
+    try:
+        import vgamepad  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def check_vigem_status(*, probe_device: bool = False) -> tuple[bool, str]:
     """Return `(installed, detail_message)` for ViGEmBus driver and `vgamepad`."""
     if sys.platform != "win32":
         return False, "ViGEmBus is only supported on Windows."
 
-    driver_found = False
-    driver_sys = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "drivers" / "ViGEmBus.sys"
-    if driver_sys.exists():
-        driver_found = True
-    else:
-        try:
-            import winreg
-
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\ViGEmBus"):
-                driver_found = True
-        except OSError:
-            driver_found = False
+    driver_found = _detect_vigem_driver()
 
     if not driver_found:
         installer = locate_vigem_installer()
@@ -147,10 +161,14 @@ def check_vigem_installed(*, probe_device: bool = False) -> bool:
 
 def get_vigem_setup_guidance() -> dict[str, Any]:
     """Return structured setup diagnostics for the CLI and Web UI."""
+    driver_installed = _detect_vigem_driver()
+    vgamepad_installed = _detect_vgamepad_package()
     installed, message = check_vigem_status(probe_device=False)
     installer = locate_vigem_installer()
     return {
         "installed": installed,
+        "driver_installed": driver_installed,
+        "vgamepad_installed": vgamepad_installed,
         "message": message,
         "installer_path": str(installer) if installer else None,
         "download_url": VIGEM_DOWNLOAD_URL,

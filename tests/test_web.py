@@ -144,6 +144,13 @@ def test_web_ui_rest_endpoints_tracks_config_stats_incidents_and_roi(tmp_path: P
             assert st["dry_run"] is True
             assert st["spend_guard_enabled"] is True
             assert "vigem" in st
+            assert isinstance(st["vigem"]["installed"], bool)
+            assert isinstance(st["vigem"]["driver_installed"], bool)
+            assert isinstance(st["vigem"]["vgamepad_installed"], bool)
+            assert isinstance(st["vigem"]["message"], str)
+
+            js_text = client.get("/static/app.js").text
+            assert "ViGEmBus 驱动已就绪（缺 vgamepad）" in js_text
 
             r_dry_off = client.post("/api/control/dry-run", json={"enabled": False})
             assert r_dry_off.status_code == 200

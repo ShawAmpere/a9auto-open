@@ -66,11 +66,14 @@ if (-not (Test-Path $DstModels)) {
 if (Test-Path $SrcModels) {
     Write-Host "[build] Copying repo models/ -> $DstModels"
     Copy-Item -Recurse -Force (Join-Path $SrcModels "*") $DstModels
-} else {
+}
+
+$CopiedOnnx = Get-ChildItem -Path $DstModels -Filter "*.onnx" -Recurse -ErrorAction SilentlyContinue
+if (-not $CopiedOnnx -or $CopiedOnnx.Count -eq 0) {
     $RapidOcrModels = & $VenvPython -c "import importlib.util, pathlib; s=importlib.util.find_spec('rapidocr_onnxruntime'); p=(pathlib.Path(s.origin).parent/'models') if s and s.origin else None; print(p if p and p.is_dir() else '')"
     if ($RapidOcrModels -and (Test-Path $RapidOcrModels.Trim())) {
         Write-Host "[build] Copying rapidocr_onnxruntime models -> $DstModels"
-        Copy-Item -Recurse -Force (Join-Path $RapidOcrModels.Trim() "*") $DstModels
+        Copy-Item -Recurse -Force (Join-Path $RapidOcrModels.Trim() "*.onnx") $DstModels
     } else {
         Write-Host "[build] Note: rapidocr_onnxruntime models not found in current environment."
         Write-Host "[build] Place ch_PP-OCRv4_*.onnx (det/rec/cls) files into $DstModels for live OCR."

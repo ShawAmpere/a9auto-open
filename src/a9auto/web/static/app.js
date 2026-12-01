@@ -101,17 +101,34 @@
     badgeSpend.className = "badge " + (spendOn ? "badge-ok" : "badge-danger");
 
     const vigemInstalled = Boolean(st.vigem_installed ?? st.vigem?.installed);
+    const vigemDriverInstalled = Boolean(st.vigem?.driver_installed);
+    const vigemPkgInstalled = Boolean(st.vigem?.vgamepad_installed);
+    const vigemMessage = st.vigem?.message || "";
     const badgeVigem = $("badge-vigem");
-    badgeVigem.textContent = vigemInstalled ? "ViGEmBus: 已就绪" : "ViGEmBus: 未安装";
-    badgeVigem.className = "badge " + (vigemInstalled ? "badge-ok" : "badge-warn");
-    badgeVigem.title = st.vigem?.message || "";
+    if (vigemInstalled) {
+      badgeVigem.textContent = "ViGEmBus: 已就绪";
+      badgeVigem.className = "badge badge-ok";
+    } else if (vigemDriverInstalled && !vigemPkgInstalled) {
+      badgeVigem.textContent = "ViGEmBus 驱动已就绪（缺 vgamepad）";
+      badgeVigem.className = "badge badge-warn";
+    } else {
+      badgeVigem.textContent = "ViGEmBus: 未安装";
+      badgeVigem.className = "badge badge-warn";
+    }
+    badgeVigem.title = vigemMessage;
 
     const vigemAlert = $("vigem-alert");
     if (!vigemInstalled) {
-      const hint = st.vigem_installer_path
-        ? `检测到本地安装包：<code>${escapeHtml(st.vigem_installer_path)}</code>`
-        : `请安装 ViGEmBus 驱动（${escapeHtml(st.vigem?.download_url || "https://github.com/nefarius/ViGEmBus/releases")}），或保持 Dry-Run 模式离线运行。`;
-      vigemAlert.innerHTML = `<strong>提示：未检测到 ViGEmBus 虚拟手柄驱动。</strong> ${hint}`;
+      if (vigemDriverInstalled && !vigemPkgInstalled) {
+        const detail = vigemMessage ? `（${escapeHtml(vigemMessage)}）` : "";
+        vigemAlert.innerHTML = `<strong>提示：ViGEmBus 驱动已就绪（缺 vgamepad）。</strong> 请安装 <code>vgamepad</code>（<code>pip install vgamepad</code>），或保持 Dry-Run 模式离线运行。${detail}`;
+      } else {
+        const hint = st.vigem_installer_path
+          ? `检测到本地安装包：<code>${escapeHtml(st.vigem_installer_path)}</code>`
+          : `请安装 ViGEmBus 驱动（${escapeHtml(st.vigem?.download_url || "https://github.com/nefarius/ViGEmBus/releases")}），或保持 Dry-Run 模式离线运行。`;
+        const detail = vigemMessage ? ` <span>${escapeHtml(vigemMessage)}</span>` : "";
+        vigemAlert.innerHTML = `<strong>提示：未检测到 ViGEmBus 虚拟手柄驱动。</strong> ${hint}${detail}`;
+      }
       vigemAlert.classList.remove("hidden");
     } else {
       vigemAlert.classList.add("hidden");
