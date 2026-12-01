@@ -95,10 +95,14 @@ a9auto run --config config.yaml
 ### 6. 启动本地 Web 控制台 / Launch Web UI
 
 ```powershell
+# 直接运行（或双击打包后的 dist\a9auto\a9auto.exe）即默认启动 Web UI 并自动打开浏览器
+a9auto
+
+# 或显式指定主机、端口与其他参数
 a9auto serve --host 127.0.0.1 --port 8765
 ```
 
-随后在浏览器访问 `http://127.0.0.1:8765`（可使用 `--no-browser` 禁止自动打开浏览器，或添加 `--dry-run` 默认开启安全空跑）。
+随后在浏览器访问 `http://127.0.0.1:8765`（终端窗口保持打开以查看运行日志，按 `Ctrl+C` 即可优雅退出；可使用 `--no-browser` 或环境变量 `A9AUTO_NO_BROWSER=1` 禁止自动打开浏览器，`A9AUTO_PORT=<port>` 覆盖默认端口，或添加 `--dry-run` 默认开启安全空跑）。
 
 ---
 
@@ -147,7 +151,7 @@ powershell -ExecutionPolicy Bypass -File build\build_exe.ps1 -Clean
 ```
 
 构建完成后，产物位于 `dist\a9auto\`：
-- `dist\a9auto\a9auto.exe`
+- `dist\a9auto\a9auto.exe`（**直接双击即可启动本地 Web 控制台并自动打开浏览器**，控制台窗口保留用于实时日志与 `Ctrl+C` 退出；也支持命令行传递 `doctor` / `validate-tracks` / `dry-run` / `run` / `serve` / `migrate-config` 子命令）
 - `dist\a9auto\data\`（外置赛道、规则、模板与默认配置）
 - `dist\a9auto\models\`（外置 RapidOCR ONNX 模型目录）
 

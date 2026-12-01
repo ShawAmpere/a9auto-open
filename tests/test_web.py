@@ -314,3 +314,102 @@ def test_web_ui_websocket_events_and_offline_adapter(tmp_path: Path) -> None:
 
         # After disconnect, subscriber list must be cleaned up
         assert len(adapter._subscribers) == 0
+
+
+def test_cli_zero_arg_defaults_to_serve_with_browser(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import a9auto.__main__ as cli
+    import a9auto.web.server as web_server
+
+    monkeypatch.delenv("A9AUTO_NO_BROWSER", raising=False)
+    monkeypatch.delenv("A9AUTO_PORT", raising=False)
+
+    captured: dict = {}
+
+    def fake_run_server(*, host: str, port: int, open_browser: bool, runtime) -> None:
+        captured["host"] = host
+        captured["port"] = port
+        captured["open_browser"] = open_browser
+        captured["runtime"] = runtime
+
+    monkeypatch.setattr(web_server, "run_server", fake_run_server)
+
+    rc = cli.main([])
+    out = capsys.readouterr().out
+
+    assert rc == 0
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 8765
+    assert captured["open_browser"] is True
+    assert captured["runtime"] is not None
+    assert "http://127.0.0.1:8765" in out
+    assert "Ctrl+C" in out
+
+
+def test_cli_config_only_without_subcommand_defaults_to_serve(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import a9auto.__main__ as cli
+    import a9auto.web.server as web_server
+
+    monkeypatch.delenv("A9AUTO_NO_BROWSER", raising=False)
+    monkeypatch.delenv("A9AUTO_PORT", raising=False)
+
+    cfg_file = tmp_path / "custom.yaml"
+    cfg_file.write_text(
+        "runtime:\n  web_host: 127.0.0.1\n  web_port: 18777\n  dry_run: true\n",
+        encoding="utf-8",
+    )
+
+    captured: dict = {}
+
+    def fake_run_server(*, host: str, port: int, open_browser: bool, runtime) -> None:
+        captured["host"] = host
+        captured["port"] = port
+        captured["open_browser"] = open_browser
+        captured["config_path"] = runtime.config_path
+        captured["dry_run"] = runtime.config.runtime.dry_run
+
+    monkeypatch.setattr(web_server, "run_server", fake_run_server)
+
+    rc = cli.main(["--config", str(cfg_file)])
+    assert rc == 0
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 18777
+    assert captured["open_browser"] is True
+    assert captured["config_path"] == cfg_file.resolve()
+    assert captured["dry_run"] is True
+
+
+def test_cli_serve_env_overrides_and_cli_precedence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import a9auto.__main__ as cli
+    import a9auto.web.server as web_server
+
+    monkeypatch.setenv("A9AUTO_NO_BROWSER", "1")
+    monkeypatch.setenv("A9AUTO_PORT", "18766")
+
+    calls: list[dict] = []
+
+    def fake_run_server(*, host: str, port: int, open_browser: bool, runtime) -> None:
+        calls.append({"host": host, "port": port, "open_browser": open_browser})
+
+    monkeypatch.setattr(web_server, "run_server", fake_run_server)
+
+    # Zero-arg honors A9AUTO_PORT and A9AUTO_NO_BROWSER
+    assert cli.main([]) == 0
+    assert calls[-1] == {"host": "127.0.0.1", "port": 18766, "open_browser": False}
+
+    # Explicit CLI --port overrides A9AUTO_PORT while A9AUTO_NO_BROWSER still applies when --no-browser not passed
+    assert cli.main(["serve", "--port", "19001"]) == 0
+    assert calls[-1] == {"host": "127.0.0.1", "port": 19001, "open_browser": False}
+
+    # Existing subcommand parsing remains intact
+    parser = cli.build_parser()
+    ns_val = parser.parse_args(["validate-tracks"])
+    assert ns_val.command == "validate-tracks"
+    assert ns_val.func is cli.cmd_validate_tracks

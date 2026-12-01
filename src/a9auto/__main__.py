@@ -11,6 +11,7 @@ import argparse
 import importlib.util
 import json
 import logging
+import os
 from pathlib import Path
 import platform
 import sys
@@ -361,13 +362,47 @@ def cmd_dry_run(args: argparse.Namespace) -> int:
     )
 
 
+def _env_truthy(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _resolve_serve_port(cli_port: int | None, default_port: int) -> int:
+    if cli_port is not None:
+        return int(cli_port)
+    raw = os.environ.get("A9AUTO_PORT", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if 1 <= parsed <= 65535:
+                return parsed
+            logging.getLogger("a9auto.cli").warning(
+                "Ignoring out-of-range A9AUTO_PORT=%r; falling back to %d",
+                raw,
+                default_port,
+            )
+        except ValueError:
+            logging.getLogger("a9auto.cli").warning(
+                "Ignoring invalid A9AUTO_PORT=%r; falling back to %d",
+                raw,
+                default_port,
+            )
+    return int(default_port)
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
-    if args.dry_run:
+    if getattr(args, "dry_run", False):
         cfg.runtime.dry_run = True
-    host = args.host or cfg.runtime.web_host
-    port = args.port or cfg.runtime.web_port
+    host = getattr(args, "host", None) or cfg.runtime.web_host
     _setup_logging(cfg.runtime.log_level)
+    port = _resolve_serve_port(getattr(args, "port", None), cfg.runtime.web_port)
+    no_browser = bool(getattr(args, "no_browser", False)) or _env_truthy("A9AUTO_NO_BROWSER")
+
+    if getattr(args, "command", None) is None:
+        print(
+            f"[a9auto] Starting local Web UI at http://{host}:{port} (press Ctrl+C to exit)...",
+            flush=True,
+        )
 
     try:
         from a9auto.engine.runtime import AutomationRuntime
@@ -387,9 +422,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
         run_server(
             host=host,
             port=port,
-            open_browser=not args.no_browser,
+            open_browser=not no_browser,
             runtime=runtime,
         )
+    except KeyboardInterrupt:
+        pass
     finally:
         runtime.close()
     return 0
@@ -407,15 +444,25 @@ def cmd_migrate_config(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="a9auto",
-        description="Open-source Windows PC Asphalt 9 / ALU automation engine",
+        description=(
+            "Open-source Windows PC Asphalt 9 / ALU automation engine "
+            "(defaults to launching the local Web UI when run with no subcommand)"
+        ),
     )
     parser.add_argument(
         "--config",
         default=None,
         help="Path to config.yaml or legacy config.toml",
     )
+    parser.set_defaults(
+        func=cmd_serve,
+        host=None,
+        port=None,
+        dry_run=False,
+        no_browser=False,
+    )
 
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=False)
 
     p_doc = sub.add_parser(
         "doctor",
