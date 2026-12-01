@@ -39,6 +39,17 @@ def _setup_logging(level_name: str) -> None:
     )
 
 
+def _enable_dpi_safely() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        from a9auto.capture.dpi import enable_dpi_awareness
+
+        enable_dpi_awareness()
+    except Exception:
+        pass
+
+
 def _validate_tracks_standalone(data_dir: Path) -> tuple[bool, list[str]]:
     """Fallback validator if ``a9auto.domain.repository`` is unavailable."""
     messages: list[str] = []
@@ -344,6 +355,7 @@ def _run_engine(
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    _enable_dpi_safely()
     cfg = load_config(args.config)
     if args.mode:
         cfg.task.mode = normalize_mode(args.mode, cfg.task.mode)
@@ -351,6 +363,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_dry_run(args: argparse.Namespace) -> int:
+    _enable_dpi_safely()
     cfg = load_config(args.config)
     if args.mode:
         cfg.task.mode = normalize_mode(args.mode, cfg.task.mode)
@@ -390,6 +403,7 @@ def _resolve_serve_port(cli_port: int | None, default_port: int) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    _enable_dpi_safely()
     cfg = load_config(args.config)
     if getattr(args, "dry_run", False):
         cfg.runtime.dry_run = True

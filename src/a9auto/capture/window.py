@@ -29,6 +29,7 @@ class GameWindow:
     """Manages HWND discovery, foreground checks, client geometry, and optional resize."""
 
     EXCLUDE_KEYWORDS: tuple[str, ...] = (
+        "a9auto",
         "cursor",
         "visual studio",
         "vscode",
@@ -99,12 +100,129 @@ class GameWindow:
         except Exception:
             return False
 
+    def is_window_visible(self) -> bool:
+        """Return True if the bound HWND exists and has WS_VISIBLE (True even when occluded)."""
+        if not self.hwnd or not self.is_window_alive():
+            return False
+        backend = self._win32()
+        if backend is None:
+            return False
+        if hasattr(backend, "IsWindowVisible"):
+            try:
+                return bool(backend.IsWindowVisible(self.hwnd))
+            except Exception:
+                return False
+        return True
+
     def clear_dead_hwnd(self) -> None:
         """Clear stale HWND if the game window has closed."""
         if self.hwnd and not self.is_window_alive():
             logger.info("Game window closed; clearing stale hwnd=%s", self.hwnd)
             self.hwnd = None
             self.matched_title = ""
+
+    def is_minimized(self) -> bool:
+        """Return True if the bound window is currently minimized (iconic)."""
+        if not self.hwnd or not self.is_window_alive():
+            return False
+        backend = self._win32()
+        if backend is not None and hasattr(backend, "IsIconic"):
+            try:
+                return bool(backend.IsIconic(self.hwnd))
+            except Exception:
+                return False
+        if self._backend is not None or sys.platform != "win32":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            user32.IsIconic.argtypes = [wintypes.HWND]
+            user32.IsIconic.restype = wintypes.BOOL
+            return bool(user32.IsIconic(wintypes.HWND(self.hwnd)))
+        except Exception:
+            return False
+
+    def get_current_title(self) -> str:
+        """Query the live Win32 title of the bound HWND (empty string if unavailable)."""
+        if not self.hwnd or not self.is_window_alive():
+            return ""
+        backend = self._win32()
+        if backend is None or not hasattr(backend, "GetWindowText"):
+            return self.matched_title
+        try:
+            title = str(backend.GetWindowText(self.hwnd) or "")
+            if title:
+                self.matched_title = title
+            return title
+        except Exception:
+            return self.matched_title
+
+    def _candidate_score(self, backend: Any, hwnd: int) -> tuple[int, int]:
+        """Score a candidate window: prefer non-minimized, then largest client area."""
+        minimized = False
+        if hasattr(backend, "IsIconic"):
+            try:
+                minimized = bool(backend.IsIconic(hwnd))
+            except Exception:
+                minimized = False
+        elif self._backend is None and sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                user32 = ctypes.windll.user32
+                user32.IsIconic.argtypes = [wintypes.HWND]
+                user32.IsIconic.restype = wintypes.BOOL
+                minimized = bool(user32.IsIconic(wintypes.HWND(hwnd)))
+            except Exception:
+                minimized = False
+
+        area = 0
+        if hasattr(backend, "GetClientRect"):
+            try:
+                cl, ct, cr, cb = backend.GetClientRect(hwnd)
+                area = max(0, int(cr) - int(cl)) * max(0, int(cb) - int(ct))
+            except Exception:
+                area = 0
+        if area <= 0 and hasattr(backend, "GetWindowRect"):
+            try:
+                wl, wt, wr, wb = backend.GetWindowRect(hwnd)
+                area = max(0, int(wr) - int(wl)) * max(0, int(wb) - int(wt))
+            except Exception:
+                area = 0
+        return (0 if minimized else 1, area)
+
+    def find_best_candidate(self) -> tuple[int, str, int] | None:
+        """Return the best matching `(hwnd, title, client_area)` without mutating self.hwnd."""
+        backend = self._win32()
+        if backend is None:
+            return None
+
+        needles = tuple(k.lower() for k in self.title_keywords if k)
+        candidates: list[tuple[int, str]] = []
+
+        def enum_callback(hwnd: int, _: Any) -> bool:
+            if backend.IsWindowVisible(hwnd):
+                title = backend.GetWindowText(hwnd)
+                title_lower = title.lower() if title else ""
+                if title and any(n in title_lower for n in needles) and not self._is_excluded(title):
+                    candidates.append((int(hwnd), str(title)))
+            return True
+
+        backend.EnumWindows(enum_callback, None)
+        if not candidates:
+            return None
+
+        scored = [
+            (self._candidate_score(backend, hwnd), idx, hwnd, title)
+            for idx, (hwnd, title) in enumerate(candidates)
+        ]
+        # Prefer non-minimized first, then largest client area, preserving enum order on ties.
+        scored.sort(key=lambda item: (-item[0][0], -item[0][1], item[1]))
+        (_, area), _, best_hwnd, best_title = scored[0]
+        return (best_hwnd, best_title, area)
 
     def is_foreground(self) -> bool:
         """Return True iff the bound game window is alive and currently foreground."""
@@ -166,10 +284,15 @@ class GameWindow:
             index = self._choose(tuple(results))
             if not isinstance(index, int) or not 0 <= index < len(results):
                 return False
+            self.hwnd, self.matched_title = results[index]
         else:
-            index = 0
+            scored = [
+                (self._candidate_score(backend, hwnd), idx, hwnd, title)
+                for idx, (hwnd, title) in enumerate(results)
+            ]
+            scored.sort(key=lambda item: (-item[0][0], -item[0][1], item[1]))
+            _, _, self.hwnd, self.matched_title = scored[0]
 
-        self.hwnd, self.matched_title = results[index]
         logger.info("Bound game window: %s (hwnd=%s)", self.matched_title, self.hwnd)
         return True
 
@@ -235,24 +358,120 @@ class GameWindow:
         except Exception:
             return None
 
-    def get_client_offset(self) -> tuple[int, int, int, int]:
-        """Return (left_offset, top_offset, right_offset, bottom_offset) of client area
-        relative to the outer window frame captured by WGC.
+    def get_dwm_frame_bounds(self) -> tuple[int, int, int, int] | None:
+        """Return DWM extended frame bounds `(left, top, right, bottom)` in physical screen pixels.
 
-        Returns (0, 0, 0, 0) if the window is borderless or offsets cannot be queried.
+        DWMWA_EXTENDED_FRAME_BOUNDS (9) excludes invisible Windows 10/11 drop-shadow
+        borders and matches the exact outer pixel dimensions captured by WGC.
+        Falls back to `get_window_rect()` when DWM is unavailable or mocked.
         """
-        win_rect = self.get_window_rect()
+        if not self.hwnd or not self.is_window_alive():
+            return None
+
+        if self._backend is not None:
+            for attr in ("get_dwm_frame_bounds", "DwmGetWindowAttribute"):
+                fn = getattr(self._backend, attr, None)
+                if callable(fn):
+                    try:
+                        res = fn(self.hwnd, 9) if attr == "DwmGetWindowAttribute" else fn(self.hwnd)
+                        if res is not None and len(res) == 4:
+                            return int(res[0]), int(res[1]), int(res[2]), int(res[3])
+                    except Exception:
+                        pass
+            return self.get_window_rect()
+
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                dwmapi = ctypes.windll.dwmapi
+                dwmapi.DwmGetWindowAttribute.argtypes = [
+                    wintypes.HWND,
+                    wintypes.DWORD,
+                    ctypes.c_void_p,
+                    wintypes.DWORD,
+                ]
+                dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+                rect = wintypes.RECT()
+                hr = dwmapi.DwmGetWindowAttribute(
+                    wintypes.HWND(self.hwnd),
+                    wintypes.DWORD(9),  # DWMWA_EXTENDED_FRAME_BOUNDS
+                    ctypes.byref(rect),
+                    wintypes.DWORD(ctypes.sizeof(rect)),
+                )
+                if hr == 0 and rect.right > rect.left and rect.bottom > rect.top:
+                    return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+            except Exception:
+                pass
+
+        return self.get_window_rect()
+
+    def get_client_offset(
+        self,
+        frame_size: tuple[int, int] | None = None,
+    ) -> tuple[int, int, int, int]:
+        """Return `(left_offset, top_offset, right_offset, bottom_offset)` of client area
+        relative to the outer window frame captured by WGC (DWM bounds) or PrintWindow.
+
+        When `frame_size=(fw, fh)` is supplied:
+        - Selects DWM extended frame bounds vs `GetWindowRect` according to which
+          matches `(fw, fh)` (WGC matches DWM bounds; PrintWindow matches `GetWindowRect`).
+        - Verifies and clamps offsets so `fw - left - right == client_w` and
+          `fh - top - bottom == client_h` whenever possible.
+
+        Returns `(0, 0, 0, 0)` if the window is borderless or offsets cannot be queried.
+        """
         client_rect = self.get_client_rect()
-        if win_rect is None or client_rect is None:
+        if client_rect is None:
             return (0, 0, 0, 0)
 
-        w_left, w_top, w_right, w_bottom = win_rect
         c_left, c_top, c_right, c_bottom = client_rect
-        left_offset = max(0, c_left - w_left)
-        top_offset = max(0, c_top - w_top)
-        right_offset = max(0, w_right - c_right)
-        bottom_offset = max(0, w_bottom - c_bottom)
-        return (left_offset, top_offset, right_offset, bottom_offset)
+        client_w = max(0, c_right - c_left)
+        client_h = max(0, c_bottom - c_top)
+
+        dwm_rect = self.get_dwm_frame_bounds()
+        win_rect = self.get_window_rect()
+
+        outer_rect = dwm_rect if dwm_rect is not None else win_rect
+        if frame_size is not None:
+            fw, fh = int(frame_size[0]), int(frame_size[1])
+            if fw <= 0 or fh <= 0:
+                return (0, 0, 0, 0)
+            if client_w > 0 and client_h > 0 and fw == client_w and fh == client_h:
+                return (0, 0, 0, 0)
+            if dwm_rect is not None and win_rect is not None:
+                dwm_w = dwm_rect[2] - dwm_rect[0]
+                dwm_h = dwm_rect[3] - dwm_rect[1]
+                win_w = win_rect[2] - win_rect[0]
+                win_h = win_rect[3] - win_rect[1]
+                dwm_err = abs(fw - dwm_w) + abs(fh - dwm_h)
+                win_err = abs(fw - win_w) + abs(fh - win_h)
+                outer_rect = win_rect if win_err < dwm_err else dwm_rect
+
+        if outer_rect is None:
+            return (0, 0, 0, 0)
+
+        o_left, o_top, o_right, o_bottom = outer_rect
+        left_offset = max(0, c_left - o_left)
+        top_offset = max(0, c_top - o_top)
+        right_offset = max(0, o_right - c_right)
+        bottom_offset = max(0, o_bottom - c_bottom)
+
+        if frame_size is not None:
+            fw, fh = int(frame_size[0]), int(frame_size[1])
+            if client_w > 0 and fw >= client_w and (fw - left_offset - right_offset) != client_w:
+                extra_w = fw - client_w
+                left_offset = min(left_offset, extra_w)
+                right_offset = max(0, extra_w - left_offset)
+            if client_h > 0 and fh >= client_h and (fh - top_offset - bottom_offset) != client_h:
+                extra_h = fh - client_h
+                top_offset = min(top_offset, extra_h)
+                bottom_offset = max(0, extra_h - top_offset)
+            if left_offset + right_offset >= fw or top_offset + bottom_offset >= fh:
+                return (0, 0, 0, 0)
+
+        return (int(left_offset), int(top_offset), int(right_offset), int(bottom_offset))
 
     def set_resize_locked(self, locked: bool) -> bool:
         """Optionally disable or restore user window border resizing/maximize box."""
@@ -335,11 +554,16 @@ class GameWindow:
             return False
 
         client_w, client_h = self.resolve_preset(preset)
-        left_off, top_off, right_off, bottom_off = self.get_client_offset()
+        win_rect = self.get_window_rect()
+        frame_hint = (
+            (win_rect[2] - win_rect[0], win_rect[3] - win_rect[1])
+            if win_rect is not None
+            else None
+        )
+        left_off, top_off, right_off, bottom_off = self.get_client_offset(frame_size=frame_hint)
         outer_w = client_w + left_off + right_off
         outer_h = client_h + top_off + bottom_off
 
-        win_rect = self.get_window_rect()
         cur_x = win_rect[0] if win_rect else 0
         cur_y = win_rect[1] if win_rect else 0
         target_x = cur_x if x is None else int(x)

@@ -271,3 +271,321 @@ def test_incident_recorder_enforces_max_20_rotation(tmp_path: Path) -> None:
     newest_text = json_files[-1].read_text(encoding="utf-8")
     assert "test_incident_5" in oldest_text
     assert "test_incident_24" in newest_text
+
+
+class _FakeWin32Backend:
+    """Controllable offline Win32 backend supporting DWM bounds, iconic state, and HWND swaps."""
+
+    def __init__(self, windows: dict[int, dict]) -> None:
+        self.windows = windows  # hwnd -> {title, visible, iconic, win_rect, dwm_rect, client_rect, fg}
+
+    def IsWindow(self, hwnd: int) -> bool:
+        return hwnd in self.windows
+
+    def IsWindowVisible(self, hwnd: int) -> bool:
+        return bool(self.windows.get(hwnd, {}).get("visible", False))
+
+    def IsIconic(self, hwnd: int) -> bool:
+        return bool(self.windows.get(hwnd, {}).get("iconic", False))
+
+    def GetWindowText(self, hwnd: int) -> str:
+        return str(self.windows.get(hwnd, {}).get("title", ""))
+
+    def GetForegroundWindow(self) -> int:
+        for hwnd, info in self.windows.items():
+            if info.get("fg"):
+                return hwnd
+        return 0
+
+    def EnumWindows(self, callback, _extra) -> None:
+        for hwnd in list(self.windows.keys()):
+            if not callback(hwnd, _extra):
+                break
+
+    def GetWindowRect(self, hwnd: int):
+        return self.windows[hwnd]["win_rect"]
+
+    def get_dwm_frame_bounds(self, hwnd: int):
+        return self.windows[hwnd].get("dwm_rect", self.windows[hwnd]["win_rect"])
+
+    def GetClientRect(self, hwnd: int):
+        cl, ct, cr, cb = self.windows[hwnd]["client_rect"]
+        return (0, 0, cr - cl, cb - ct)
+
+    def ClientToScreen(self, hwnd: int, pt):
+        cl, ct, _, _ = self.windows[hwnd]["client_rect"]
+        return (cl + pt[0], ct + pt[1])
+
+
+def test_game_window_dwm_client_offset_and_best_candidate_selection() -> None:
+    from a9auto.capture.window import GameWindow
+
+    backend = _FakeWin32Backend(
+        {
+            # Excluded a9auto console window mentioning Asphalt
+            10: {
+                "title": "a9auto - Asphalt Console",
+                "visible": True,
+                "iconic": False,
+                "win_rect": (0, 0, 1280, 720),
+                "dwm_rect": (0, 0, 1280, 720),
+                "client_rect": (0, 0, 1280, 720),
+            },
+            # Minimized large window must lose to non-minimized game window
+            20: {
+                "title": "Asphalt Minimized",
+                "visible": True,
+                "iconic": True,
+                "win_rect": (0, 0, 1920, 1080),
+                "dwm_rect": (0, 0, 1920, 1080),
+                "client_rect": (0, 0, 1920, 1080),
+            },
+            # Small splash window
+            30: {
+                "title": "Asphalt Legends",
+                "visible": True,
+                "iconic": False,
+                "win_rect": (100, 100, 500, 350),
+                "dwm_rect": (100, 100, 500, 350),
+                "client_rect": (100, 100, 500, 350),
+            },
+            # Real D3D12 game window with 10px DWM drop shadow (exact real-world geometry)
+            40: {
+                "title": "Asphalt - v53.5.3a - D3D12",
+                "visible": True,
+                "iconic": False,
+                "win_rect": (1437, 677, 2229, 1221),   # 792x544
+                "dwm_rect": (1447, 677, 2219, 1211),   # 772x534 (WGC size)
+                "client_rect": (1449, 729, 2217, 1209),  # 768x480 (client area)
+            },
+        }
+    )
+
+    win = GameWindow(title_keywords=("Asphalt",), backend=backend)
+    assert win.find_window() is True
+    assert win.hwnd == 40
+    assert win.matched_title == "Asphalt - v53.5.3a - D3D12"
+    assert win.is_minimized() is False
+    assert win.get_current_title() == "Asphalt - v53.5.3a - D3D12"
+    assert win.get_dwm_frame_bounds() == (1447, 677, 2219, 1211)
+
+    # Default & WGC DWM frame size (772x534) -> exact (2, 52, 2, 2) offsets -> 768x480
+    assert win.get_client_offset() == (2, 52, 2, 2)
+    assert win.get_client_offset(frame_size=(772, 534)) == (2, 52, 2, 2)
+    # PrintWindow outer frame size (792x544) -> matches GetWindowRect -> (12, 52, 12, 12) -> 768x480
+    assert win.get_client_offset(frame_size=(792, 544)) == (12, 52, 12, 12)
+    # Already client-sized frame (768x480) -> zero offsets
+    assert win.get_client_offset(frame_size=(768, 480)) == (0, 0, 0, 0)
+
+
+def test_wgc_provider_clears_stale_splash_on_closed_and_rebinds_to_d3d12_hwnd() -> None:
+    import threading
+    from a9auto.capture.wgc import WgcFrameProvider
+    from a9auto.capture.window import GameWindow
+
+    backend = _FakeWin32Backend(
+        {
+            101: {
+                "title": "Asphalt Legends",
+                "visible": True,
+                "iconic": False,
+                "win_rect": (0, 0, 400, 250),
+                "dwm_rect": (0, 0, 400, 250),
+                "client_rect": (0, 0, 400, 250),
+            }
+        }
+    )
+    win = GameWindow(title_keywords=("Asphalt",), backend=backend)
+
+    sessions: list[dict] = []
+
+    class _FakeControl:
+        def __init__(self, stop_ev: threading.Event) -> None:
+            self._ev = stop_ev
+
+        def stop(self) -> None:
+            self._ev.set()
+
+    class _FakeFrame:
+        def __init__(self, buf: np.ndarray) -> None:
+            self.frame_buffer = buf
+
+    def fake_factory(*, cursor_capture, draw_border, window_name):
+        rec: dict = {
+            "window_name": window_name,
+            "handlers": {},
+            "stop_ev": threading.Event(),
+            "started": threading.Event(),
+        }
+        sessions.append(rec)
+
+        class _FakeCapture:
+            def event(self, fn):
+                rec["handlers"][fn.__name__] = fn
+                return fn
+
+            def start(self):
+                rec["started"].set()
+                rec["stop_ev"].wait(timeout=5.0)
+
+        return _FakeCapture()
+
+    provider = WgcFrameProvider(
+        win,
+        capture_factory=fake_factory,
+        auto_rebind=True,
+        printwindow_fallback=False,
+        supervisor_interval_s=10.0,
+    )
+    try:
+        provider.start()
+        assert len(sessions) == 1
+        assert sessions[0]["started"].wait(timeout=1.0)
+        assert provider.bound_hwnd == 101
+
+        # Deliver splash frame (blue-ish)
+        splash_buf = np.full((250, 400, 4), (200, 10, 10, 255), dtype=np.uint8)
+        ctrl0 = _FakeControl(sessions[0]["stop_ev"])
+        sessions[0]["handlers"]["on_frame_arrived"](_FakeFrame(splash_buf), ctrl0)
+        snap1 = provider.get_snapshot(timeout=0.5)
+        assert snap1 is not None and snap1.width == 400 and snap1.height == 250
+
+        # Splash closes and real D3D12 window (HWND 202) opens with DWM borders!
+        del backend.windows[101]
+        sessions[0]["handlers"]["on_closed"]()
+        sessions[0]["stop_ev"].set()
+
+        # Stale splash snapshot must be cleared immediately when on_closed fires!
+        assert provider._latest_snapshot is None
+
+        backend.windows[202] = {
+            "title": "Asphalt - v53.5.3a - D3D12",
+            "visible": True,
+            "iconic": False,
+            "win_rect": (1437, 677, 2229, 1221),
+            "dwm_rect": (1447, 677, 2219, 1211),  # 772x534
+            "client_rect": (1449, 729, 2217, 1209),  # 768x480
+        }
+
+        # ensure_live() seamlessly rebinds to HWND 202
+        assert provider.ensure_live() is True
+        assert provider.bound_hwnd == 202
+        assert win.hwnd == 202
+        assert len(sessions) == 2
+        assert sessions[1]["started"].wait(timeout=1.0)
+
+        # Deliver 772x534 WGC frame -> cropped cleanly to 768x480 client pixels (no title bar!)
+        d3d_buf = np.full((534, 772, 4), (10, 220, 20, 255), dtype=np.uint8)
+        ctrl1 = _FakeControl(sessions[1]["stop_ev"])
+        sessions[1]["handlers"]["on_frame_arrived"](_FakeFrame(d3d_buf), ctrl1)
+
+        snap2 = provider.get_snapshot(timeout=0.5)
+        assert snap2 is not None
+        assert (snap2.width, snap2.height) == (768, 480)
+        assert int(snap2.image[0, 0, 1]) == 220
+    finally:
+        provider.stop()
+
+
+def test_runtime_dry_run_enables_live_capture_and_roi_debug_lazy_rebind(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import shutil
+    from a9auto.capture.wgc import WgcFrameProvider
+    from a9auto.capture.window import GameWindow
+    from a9auto.engine.runtime import AutomationRuntime, STATE_PAUSED_UNFOCUSED
+    from conftest import RecordingBackend
+
+    root = tmp_path / "proj"
+    shutil.copytree(PROJECT_ROOT / "data", root / "data")
+    (root / "logs").mkdir(parents=True, exist_ok=True)
+
+    backend = _FakeWin32Backend(
+        {
+            303: {
+                "title": "Asphalt - v53.5.3a - D3D12",
+                "visible": True,
+                "iconic": False,
+                "fg": False,  # occluded / unfocused!
+                "win_rect": (0, 0, 792, 544),
+                "dwm_rect": (10, 0, 782, 534),
+                "client_rect": (12, 52, 780, 532),  # 768x480
+            }
+        }
+    )
+
+    started_hwnds: list[int | None] = []
+    live_snap = FrameSnapshot.from_bgr(np.full((480, 768, 3), 90, dtype=np.uint8), source="wgc", frame_id=1)
+
+    class _MockWgcProvider:
+        def __init__(self, window: GameWindow) -> None:
+            self.window = window
+            self._running = False
+            self.calls = 0
+
+        def start(self) -> None:
+            if self.window.hwnd is None and not self.window.find_window(interactive=False):
+                raise RuntimeError("not found")
+            self._running = True
+            started_hwnds.append(self.window.hwnd)
+
+        def stop(self) -> None:
+            self._running = False
+
+        def is_running(self) -> bool:
+            return self._running
+
+        def ensure_live(self) -> bool:
+            if not self.window.is_window_alive():
+                self.window.clear_dead_hwnd()
+                if not self.window.find_window(interactive=False):
+                    self._running = False
+                    return False
+                self._running = True
+                started_hwnds.append(self.window.hwnd)
+            return self._running
+
+        def get_snapshot(self, timeout: float = 1.0):
+            self.calls += 1
+            if not self.ensure_live():
+                return None
+            return live_snap
+
+    monkeypatch.setattr("a9auto.capture.wgc.WgcFrameProvider", _MockWgcProvider)
+
+    # 1. Dry-Run start() MUST enable live WgcFrameProvider while keeping focus guard active
+    win = GameWindow(title_keywords=("Asphalt",), backend=backend)
+    rt = AutomationRuntime(
+        project_root=root,
+        config_path=root / "data" / "config.yaml",
+        window=win,
+        backend=RecordingBackend(),
+        dry_run=True,
+        enable_kill_switch=False,
+        enable_focus_guard=True,
+        loop_interval_s=0.05,
+    )
+    try:
+        st = rt.start(dry_run=True)
+        assert st["dry_run"] is True
+        assert st["state"] == STATE_PAUSED_UNFOCUSED
+        assert rt.frame_provider is not None
+        assert started_hwnds == [303]
+        rt.stop()
+
+        # 2. capture_roi_debug() BEFORE start() lazily attaches live capture even when stopped/idle
+        img_bytes, meta = rt.capture_roi_debug(synthetic_fallback=False)
+        assert img_bytes is not None and img_bytes[:2] == b"\xff\xd8"
+        assert meta["available"] is True
+        assert (meta["width"], meta["height"]) == (768, 480)
+        assert meta["hwnd"] == 303
+
+        # 3. If game window closes (dead HWND), capture_roi_debug must NOT return stale _last_snapshot!
+        del backend.windows[303]
+        img_dead, meta_dead = rt.capture_roi_debug(synthetic_fallback=False)
+        assert img_dead is None
+        assert meta_dead["available"] is False
+    finally:
+        rt.close()
+

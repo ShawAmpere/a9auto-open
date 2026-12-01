@@ -111,7 +111,14 @@ def test_automation_runtime_lifecycle_focus_guard_and_emergency_kill(tmp_path: P
         rt.close()
 
 
-def test_web_ui_rest_endpoints_tracks_config_stats_incidents_and_roi(tmp_path: Path) -> None:
+def test_web_ui_rest_endpoints_tracks_config_stats_incidents_and_roi(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from a9auto.capture.window import GameWindow
+
+    # Keep this offline unit test deterministic even if Asphalt is running on the host desktop.
+    monkeypatch.setattr(GameWindow, "find_window", lambda self, interactive=False: False)
     root = _make_isolated_project(tmp_path)
     backend = RecordingBackend()
     snap = FrameSnapshot.from_bgr(np.full((720, 1280, 3), 45, dtype=np.uint8), frame_id=9)

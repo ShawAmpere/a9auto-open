@@ -198,6 +198,7 @@ class AutomationRuntime:
         self._active_progress: int = -1
         self._active_page: str = "empty"
         self._last_snapshot: Any = None
+        self._last_capture_probe_ts: float = 0.0
         self.active_runner: RaceRunner | None = None
 
         self._stop_event = threading.Event()
@@ -323,7 +324,133 @@ class AutomationRuntime:
         self._emit_log("WARNING" if not focused else "INFO", event_name, msg)
         self._emit_status_event(event_name)
 
+    @staticmethod
+    def _enable_dpi_safely() -> None:
+        import sys
+
+        if sys.platform != "win32":
+            return
+        try:
+            from a9auto.capture.dpi import enable_dpi_awareness
+
+            enable_dpi_awareness()
+        except Exception:
+            pass
+
+    def _window_has_live_hwnd(self) -> bool:
+        win = self.window
+        if win is None:
+            return False
+        hwnd = getattr(win, "hwnd", None)
+        if not hwnd:
+            return False
+        is_alive = getattr(win, "is_window_alive", None)
+        if callable(is_alive):
+            try:
+                return bool(is_alive())
+            except Exception:
+                return False
+        return True
+
+    def _ensure_window_and_capture(
+        self,
+        *,
+        start_capture: bool = True,
+        force_probe: bool = False,
+    ) -> bool:
+        """Lazily enable DPI awareness, bind/rebind GameWindow, and ensure live WGC capture.
+
+        Never raises if no game window is currently open (allowing offline tests
+        and pre-game startup to succeed and rebind automatically once the game launches).
+        """
+        self._enable_dpi_safely()
+
+        if self._injected_window is not None:
+            self.window = self._injected_window
+        elif self.window is None:
+            from a9auto.capture.window import GameWindow
+
+            self.window = GameWindow(
+                title_keywords=self.config.window.title_keywords,
+                lock_resize=self.config.window.lock_resize,
+                resize_preset=self.config.window.resize_preset,
+            )
+
+        if self._injected_frame_provider is not None:
+            self.frame_provider = self._injected_frame_provider
+            self._owns_frame_provider = False
+            if start_capture:
+                start_fn = getattr(self.frame_provider, "start", None)
+                is_running_fn = getattr(self.frame_provider, "is_running", None)
+                if callable(start_fn) and not (callable(is_running_fn) and is_running_fn()):
+                    start_fn()
+            return True
+
+        win = self.window
+        if win is None:
+            self._last_snapshot = None
+            return False
+
+        if getattr(win, "hwnd", None) and not self._window_has_live_hwnd():
+            clear_fn = getattr(win, "clear_dead_hwnd", None)
+            if callable(clear_fn):
+                clear_fn()
+            else:
+                try:
+                    win.hwnd = None
+                except Exception:
+                    pass
+            self._last_snapshot = None
+
+        if self.frame_provider is not None:
+            if not start_capture:
+                return self._window_has_live_hwnd()
+            ensure_fn = getattr(self.frame_provider, "ensure_live", None)
+            if callable(ensure_fn):
+                ok = bool(ensure_fn())
+                if not ok:
+                    self._last_snapshot = None
+                return ok
+            start_fn = getattr(self.frame_provider, "start", None)
+            is_running_fn = getattr(self.frame_provider, "is_running", None)
+            if callable(start_fn) and not (callable(is_running_fn) and is_running_fn()):
+                try:
+                    start_fn()
+                except Exception as exc:
+                    logger.debug("Frame provider restart deferred: %s", exc)
+                    return False
+            return True
+
+        # No frame provider yet: bind window (throttled during background polling)
+        if not self._window_has_live_hwnd():
+            now = self._clock()
+            if not force_probe and (now - self._last_capture_probe_ts) < 1.5:
+                return False
+            self._last_capture_probe_ts = now
+            find_fn = getattr(win, "find_window", None)
+            if not (callable(find_fn) and find_fn(interactive=False)):
+                self._last_snapshot = None
+                return False
+
+        if not start_capture:
+            return self._window_has_live_hwnd()
+
+        from a9auto.capture.wgc import WgcFrameProvider
+
+        provider = WgcFrameProvider(win)
+        try:
+            provider.start()
+        except Exception as exc:
+            logger.info("Game capture not attached yet (will auto-rebind when available): %s", exc)
+            self._last_snapshot = None
+            return False
+
+        self.frame_provider = provider
+        self._owns_frame_provider = True
+        return True
+
     def _prepare_backend_and_window(self) -> None:
+        self._enable_dpi_safely()
         dry_run = bool(self.config.runtime.dry_run)
 
         if self._injected_backend is not None:
@@ -345,7 +472,7 @@ class AutomationRuntime:
 
         if self._injected_window is not None:
             self.window = self._injected_window
-        elif not dry_run and self.window is None:
+        elif self.window is None:
             from a9auto.capture.window import GameWindow
 
             self.window = GameWindow(
@@ -392,15 +519,12 @@ class AutomationRuntime:
                 start_fn()
             return
 
-        if self.config.runtime.dry_run or self.window is None:
-            return
-
-        from a9auto.capture.wgc import WgcFrameProvider
-
-        provider = WgcFrameProvider(self.window)
-        provider.start()
-        self.frame_provider = provider
-        self._owns_frame_provider = True
+        attached = self._ensure_window_and_capture(start_capture=True, force_probe=True)
+        if not attached:
+            logger.info(
+                "No live game window matched %r at startup; continuing with lazy auto-rebind.",
+                self.config.window.title_keywords,
+            )
 
     def _prepare_kill_switch(self) -> None:
         if self._injected_kill_switch is not None:
@@ -480,6 +604,7 @@ class AutomationRuntime:
 
         with self._lock:
             self.active_runner = None
+            self._last_snapshot = None
             self._state = STATE_STOPPED
 
         self._emit_log("INFO", "runtime_stopped", f"运行引擎已停止 (reason={reason})")
@@ -607,18 +732,35 @@ class AutomationRuntime:
     # Background automation loop
     # ------------------------------------------------------------------
 
-    def _get_current_snapshot(self) -> Any:
+    def _get_current_snapshot(
+        self,
+        *,
+        timeout: float = 0.1,
+        allow_lazy_attach: bool = True,
+    ) -> Any:
+        if (
+            self.frame_provider is None
+            and allow_lazy_attach
+            and self._injected_frame_provider is None
+        ):
+            self._ensure_window_and_capture(start_capture=True, force_probe=False)
+
         provider = self.frame_provider
         if provider is None:
+            if not self._window_has_live_hwnd():
+                self._last_snapshot = None
             return None
+
         getter = getattr(provider, "get_snapshot", None)
         if callable(getter):
             try:
-                snap = getter(timeout=0.1)
+                snap = getter(timeout=timeout)
             except TypeError:
                 snap = getter()
             if snap is not None:
                 self._last_snapshot = snap
+            elif self._injected_frame_provider is None and not self._window_has_live_hwnd():
+                self._last_snapshot = None
             return snap
         if callable(provider):
             snap = provider()
@@ -731,7 +873,14 @@ class AutomationRuntime:
         while not self._stop_event.is_set():
             with self._lock:
                 state = self._state
-            if state in (STATE_PAUSED, STATE_PAUSED_UNFOCUSED):
+            if state == STATE_PAUSED:
+                self._stop_event.wait(timeout=self._loop_interval_s)
+                continue
+            if state == STATE_PAUSED_UNFOCUSED:
+                # Keep refreshing live snapshots while unfocused (zero inputs sent;
+                # ForegroundWindowGuard blocks all gamepad output).
+                self._get_current_snapshot()
+                ctx.frame_provider = self.frame_provider
                 self._stop_event.wait(timeout=self._loop_interval_s)
                 continue
 
@@ -740,6 +889,7 @@ class AutomationRuntime:
                 self._active_mode = mode
 
             snap = self._get_current_snapshot()
+            ctx.frame_provider = self.frame_provider
             if snap is None:
                 self._stop_event.wait(timeout=self._loop_interval_s)
                 continue
@@ -796,6 +946,9 @@ class AutomationRuntime:
             "blocked_count": len(self.spend_guard.blocked_events),
         }
 
+        window_found = self._window_has_live_hwnd()
+        window_title = str(getattr(self.window, "matched_title", "") or "") if window_found else ""
+
         return {
             "state": state,
             "dry_run": bool(self.config.runtime.dry_run),
@@ -804,6 +957,8 @@ class AutomationRuntime:
             "progress": progress,
             "page": page,
             "focused": focused,
+            "window_found": window_found,
+            "window_title": window_title,
             "focus_guard_enabled": bool(self.config.window.focus_guard and self._enable_focus_guard),
             "spend_guard_enabled": bool(self.config.safety.spend_guard_enabled),
             "spend_guard": spend_status,
@@ -880,7 +1035,27 @@ class AutomationRuntime:
         snap = snapshot
         synthetic = False
         if snap is None:
-            snap = self._get_current_snapshot() or self._last_snapshot
+            if not synthetic_fallback and self._injected_frame_provider is None:
+                self._ensure_window_and_capture(start_capture=True, force_probe=True)
+
+            snap = self._get_current_snapshot(timeout=1.5, allow_lazy_attach=False)
+            if snap is None and self.frame_provider is not None:
+                pw_fn = getattr(self.frame_provider, "capture_printwindow_snapshot", None)
+                if callable(pw_fn):
+                    try:
+                        pw_snap = pw_fn()
+                        if pw_snap is not None:
+                            self._last_snapshot = pw_snap
+                            snap = pw_snap
+                    except Exception:
+                        pass
+
+            if snap is None and self._last_snapshot is not None:
+                # Never return a stale snapshot from a dead/closed HWND.
+                if self._injected_frame_provider is not None or self._window_has_live_hwnd():
+                    snap = self._last_snapshot
+                else:
+                    self._last_snapshot = None
 
         if snap is None and synthetic_fallback:
             import numpy as np
@@ -942,6 +1117,9 @@ class AutomationRuntime:
             "width": snap.width,
             "height": snap.height,
             "timestamp": snap.timestamp,
+            "source": getattr(snap, "source", "unknown"),
+            "window_title": getattr(self.window, "matched_title", "") if self.window is not None else "",
+            "hwnd": getattr(self.window, "hwnd", None) if self.window is not None else None,
             "format": "png" if fmt.lower() == "png" else "jpeg",
             "annotations": [ann.to_dict() for ann in annotations],
         }
