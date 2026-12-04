@@ -158,7 +158,7 @@ pages:
     action: enter_showroom_race
     args: []
     dynamic_feature: get_showroom_feature
-    native_overrides: [verify, calc_weight]
+    native_overrides: [verify, calc_weight, parse_mode]
   - name: career_start_6
     class_name: CareerStart6
     doc: "生涯第六章 British Tour 4紫色大道"
@@ -640,7 +640,7 @@ pages:
     native_overrides: []
   - name: special_events
     class_name: SpecialEvents
-    doc: "每日赛事"
+    doc: "特殊赛事"
     feature: ""
     feature_zh: ""
     part_match: false
@@ -994,7 +994,7 @@ pages:
     class_name: StartRace
     doc: "开始比赛页面"
     feature: ""
-    feature_zh: "准备好打造零件"
+    feature_zh: "比赛.*剩余时间"
     part_match: false
     hot_page: false
     next_page: null

@@ -81,6 +81,12 @@ track:
         line_type: MULTI_LINE
         keep_white: false
         replace: true
+    "多人三":
+      primary:
+        crop: [1476, 85, 1884, 266]
+        line_type: MULTI_LINE
+        keep_white: false
+        replace: true
     "擂台":
       primary:
         crop: [205, 150, 600, 190]
@@ -114,6 +120,26 @@ track:
       fallback_concat:
         - [30, 225, 700, 325]
         - [30, 325, 700, 425]
+    SHOWROOM:
+      primary:
+        crop: [85, 85, 700, 165]
+        line_type: SINGLE_LINE
+        keep_white: true
+        replace: true
+      fallback_concat:
+        - [85, 85, 700, 165]
+        - [85, 165, 700, 245]
+      secondary_crop: [420, 1025, 800, 1070]
+    "自定义":
+      primary:
+        crop: [420, 1025, 800, 1070]
+        line_type: SINGLE_LINE
+        keep_white: true
+        replace: true
+      fallback_concat:
+        - [420, 995, 700, 1030]
+        - [420, 1030, 700, 1065]
+      secondary_crop: [85, 85, 700, 165]
 sign:
   crop: [788, 132, 1113, 248]
   edge_threshold: 0.05
@@ -190,7 +216,215 @@ extra_crops:
     negative_tokens: [SKIP, BLUE, "跳过", "图纸"]
     options:
       replace: true
+      convert: L
       line_type: SINGLE_LINE
+  gas_slot:
+    crop: [720, 915, 900, 970]
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  gas_refilling:
+    crop: [700, 860, 1060, 900]
+    tokens: [REFILLING, "补充"]
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  gas_action_button:
+    crop: [1550, 860, 1750, 980]
+    negative_tokens: [SKIP, BLUE, KEY, "图纸", "钥匙", "跳过"]
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  left_generic:
+    crop: [1397, 741, 1781, 775]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  showroom_ticket:
+    crop: [1665, 243, 1818, 285]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  left_ticket:
+    crop: [1100, 650, 1280, 677]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  current_ticket_tickets:
+    crop: [820, 354, 1149, 412]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  current_ticket_car_info:
+    crop: [1609, 243, 1803, 281]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  left_gas:
+    crops:
+      - [879, 787, 1148, 818]
+      - [1129, 630, 1310, 660]
+    regex: "(\\d+)/"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  division:
+    crop: [735, 535, 1185, 655]
+    bright_threshold: 150
+    regex: "BRONZE|SILVER|GOLD|PLATINUM|CHAMPION|青铜|白银|黄金|铂金|冠军|传奇"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  ad_countdown:
+    crop: [24, 1015, 65, 1051]
+    regex: "\\d+"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  pack_name:
+    crop: [79, 90, 440, 183]
+    require_token: "包"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  rating:
+    crop: [385, 555, 630, 610]
+    regex: "\\d+"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  racescore_rating:
+    crop: [400, 782, 760, 825]
+    regex: "\\d{4}"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  reward_multiple:
+    crop: [768, 756, 1013, 869]
+    regex: "X(\\d+)"
+    max_value: 20
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  single_credit:
+    crop: [146, 780, 413, 830]
+    regex: "\\d+"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  currency:
+    crop: [1250, 0, 1550, 50]
+    regex: "[0-9]+"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  defence_score:
+    crop: [232, 520, 1690, 561]
+    regex: "\\d+"
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  daily_event:
+    crops:
+      - [130, 200, 1200, 250]
+      - [130, 250, 1200, 300]
+    options:
+      replace: true
+      convert: L
+      line_type: SINGLE_LINE
+  special_event:
+    crop: [650, 100, 1850, 850]
+    options:
+      replace: true
+      convert: L
+      line_type: MULTI_LINE
+  rank_required:
+    crop: [1460, 150, 1730, 180]
+    regex: "\\d+"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  rank_current:
+    crop: [1460, 180, 1730, 230]
+    regex: "\\d+"
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  player_name:
+    crop: [680, 555, 1200, 610]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  club_name:
+    crop: [1270, 555, 1700, 610]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+  mp2_player_name:
+    crop: [266, 464, 557, 503]
+    options:
+      replace: true
+      line_type: SINGLE_LINE
+pixel_checks:
+  home_sections:
+    legend_pass: [603, 954]
+    daily_events: [1169, 954]
+    special_events: [880, 954]
+    multi_player: [1421, 954]
+    career: [321, 954]
+    min_rgb: 250
+  mp1_reset:
+    point: [1184, 201]
+    max_rgb: 20
+  prix_pack_focus:
+    point: [800, 94]
+    min_rgb: 250
+  car_reset_points:
+    primary:
+      point: [55, 540]
+      rgb: [41, 7, 101]
+      tolerance: 15
+    secondary:
+      point: [55, 640]
+      rgb: [33, 3, 81]
+      tolerance: 15
+  stage_finished:
+    zh_point: [215, 95]
+    en_point: [260, 95]
+    min_r: 100
+    min_g: 200
+    max_b: 50
+  road_sign:
+    pairs:
+      - [[808, 200], [815, 200]]
+      - [[1038, 200], [1048, 200]]
+    white_min: 250
+    dark_max: 30
+  black_screen:
+    crop_margin: 0.08
+    sample_size: [80, 45]
+    dark_threshold: 30
+    dark_ratio: 0.98
 rules:
   is_car_info:
     - crop: [193, 340, 646, 391]
@@ -281,6 +515,19 @@ rules:
   has_free_ticket:
     - crop: [514, 540, 943, 616]
       tokens: [FREE, "免费"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+  has_left_ticket:
+    - crop: [1219, 540, 1631, 616]
+      tokens: ["领取"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+    - crop: [992, 540, 1406, 616]
+      tokens: ["领取"]
       options:
         replace: true
         convert: L
@@ -433,6 +680,19 @@ rules:
         replace: true
         convert: L
         line_type: SINGLE_LINE
+    - crop: [916, 768, 1143, 821]
+      tokens: ["仍然挑战"]
+      options:
+        replace: true
+        line_type: SINGLE_LINE
+  is_carhunt_page:
+    - crop: [158, 107, 1300, 160]
+      tokens: ["寻车", "CAR HUNT"]
+      options:
+        replace: true
+        convert: L
+        line_type: SINGLE_LINE
+        edge_check: true
   is_showroom:
     - crop: [224, 650, 392, 693]
       tokens: ["需要"]

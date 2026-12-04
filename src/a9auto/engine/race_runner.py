@@ -234,13 +234,18 @@ def resolve_race_route(
     *,
     repository: TrackRepository,
     ocr_track_info: dict[str, Any] | None = None,
+    pre_recognized_track: dict[str, Any] | None = None,
     mode_config: dict[str, Any] | None = None,
     showroom_feature: str | None = None,
     showroom_stage: int | None = None,
     force_improve: bool = False,
 ) -> tuple[list[ActionEvent], str, str, str, bool]:
-    """Resolve `(actions, track_cn, route_key, route_source, unsupported)` for a race."""
-    track = ocr_track_info or {}
+    """Resolve `(actions, track_cn, route_key, route_source, unsupported)` for a race.
+
+    Prefers `pre_recognized_track` captured during `loading_race` over late
+    `ocr_track_info` so track identity is preserved once the loading banner fades.
+    """
+    track = pre_recognized_track if pre_recognized_track else (ocr_track_info or {})
     track_cn = str(track.get("trackcn") or "收藏者")
     recognized = str(track.get("tracken") or "")
     cfg = mode_config or {}
@@ -324,8 +329,20 @@ class RaceRunner:
         route_source: str = "",
         unsupported_track: bool = False,
         start_scheduler_thread: bool = True,
+        pre_recognized_track: dict[str, Any] | None = None,
+        ensure_touchdrive: bool = True,
+        settlement_wait_s: float = 15.0,
     ) -> None:
         self.config = config
+        self.pre_recognized_track: dict[str, Any] | None = (
+            dict(pre_recognized_track) if pre_recognized_track else None
+        )
+        if self.pre_recognized_track:
+            if not self.config.track_key and self.pre_recognized_track.get("tracken"):
+                self.config.track_key = str(self.pre_recognized_track["tracken"])
+            if not self.config.track_name_cn and self.pre_recognized_track.get("trackcn"):
+                self.config.track_name_cn = str(self.pre_recognized_track["trackcn"])
+
         self.backend = backend
         self.ocr = ocr
         self.frame_provider = frame_provider
@@ -339,6 +356,8 @@ class RaceRunner:
         self.stop_event = stop_event
         self.route_source = route_source or (route.source if route else "")
         self.unsupported_track = unsupported_track
+        self.ensure_touchdrive = bool(ensure_touchdrive)
+        self.settlement_wait_s = max(0.0, float(settlement_wait_s))
 
         if navigation is not None:
             self.navigation: list[ActionEvent] = [
@@ -412,6 +431,12 @@ class RaceRunner:
         self.phase: str = "racing"
         self.samples: list[dict[str, Any]] = []
         self._final_rank: int | None = None
+        self._race_rating: int | None = None
+        self._positions: list[int] = []
+        self._last_snapshot: Any = None
+        self._touchdriver_checked: bool = False
+        self.touchdriver_state: int = -1
+        self.touchdriver_toggled: bool = False
         self._finished = False
 
     def _record_dispatched(self, event: ActionEvent, timestamp: float) -> None:
@@ -435,10 +460,98 @@ class RaceRunner:
             return None
         getter = getattr(self.frame_provider, "get_snapshot", None)
         if callable(getter):
-            return getter()
+            snap = getter()
+            if snap is not None:
+                self._last_snapshot = snap
+            return snap
         if callable(self.frame_provider):
-            return self.frame_provider()
+            snap = self.frame_provider()
+            if snap is not None:
+                self._last_snapshot = snap
+            return snap
         return None
+
+    def _ocr_call(self, method_name: str, snapshot: Any = None, default: Any = None) -> Any:
+        if self.ocr is None:
+            return default
+        fn = getattr(self.ocr, method_name, None)
+        if not callable(fn):
+            return default
+        try:
+            if snapshot is not None:
+                return fn(snapshot)
+            return fn()
+        except TypeError:
+            try:
+                return fn()
+            except Exception:
+                return default
+        except Exception:
+            logger.debug("RaceRunner OCR.%s failed", method_name, exc_info=True)
+            return default
+
+    def _ocr_get_pos(self, snapshot: Any = None) -> int:
+        val = self._ocr_call("get_pos", snapshot, default=-1)
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            return -1
+
+    def _ocr_is_race_result(self, snapshot: Any = None) -> bool:
+        return bool(self._ocr_call("is_race_result", snapshot, default=False))
+
+    def _ocr_get_racescore_rating(self, snapshot: Any = None) -> int:
+        val = self._ocr_call("get_racescore_rating", snapshot, default=-1)
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            return -1
+
+    def _toggle_touchdrive_on(self) -> None:
+        if self.config.dry_run:
+            logger.info("[DRY-RUN] TouchDrive OFF detected; would toggle DPAD_UP once")
+            return
+        if self.backend is None:
+            return
+        press_group = getattr(self.backend, "press_group", None)
+        if callable(press_group):
+            try:
+                press_group(["DPAD_UP"], hold_s=0.13, gap_s=0.1)
+            except TypeError:
+                press_group(["DPAD_UP"])
+            self.touchdriver_toggled = True
+            return
+        press = getattr(self.backend, "press", None)
+        release = getattr(self.backend, "release", None)
+        if callable(press):
+            press("DPAD_UP")
+            if callable(release):
+                release("DPAD_UP")
+            self.touchdriver_toggled = True
+
+    def _verify_touchdrive(self, snapshot: Any) -> None:
+        """Check TouchDrive state once at race start and toggle ON if OFF (0)."""
+        if (
+            not self.ensure_touchdrive
+            or self._touchdriver_checked
+            or self.ocr is None
+            or snapshot is None
+            or not callable(getattr(self.ocr, "get_touchdriver", None))
+        ):
+            return
+        td_state = self._ocr_call("get_touchdriver", snapshot, default=-1)
+        if td_state == 1:
+            self.touchdriver_state = 1
+            self._touchdriver_checked = True
+            logger.debug("TouchDrive verified ON")
+        elif td_state == 0:
+            self.touchdriver_state = 0
+            self._touchdriver_checked = True
+            logger.info("TouchDrive detected OFF at race start; toggling ON via DPAD_UP")
+            self._toggle_touchdrive_on()
+        elif self.tracker.max_progress > 10:
+            # Avoid repeated TouchDrive OCR once well into the race
+            self._touchdriver_checked = True
 
     def _read_progress(self, snapshot: Any) -> tuple[int, int | None, float]:
         """Return `(progress, raw_distance_or_None, cost_s)`."""
@@ -575,6 +688,12 @@ class RaceRunner:
 
         if snapshot is None and progress_override is None and distance_override is None:
             snapshot = self._capture_snapshot()
+        elif snapshot is not None:
+            self._last_snapshot = snapshot
+
+        # Optional one-time TouchDrive verification at race start
+        if snapshot is not None:
+            self._verify_touchdrive(snapshot)
 
         raw_distance: int | None = None
         if distance_override is not None:
@@ -631,6 +750,12 @@ class RaceRunner:
         else:
             self.no_progress_count = 0
 
+        # Late-race rank sampling (>= 90%) so final rank is captured reliably
+        if snapshot is not None and self.ocr is not None and self.tracker.max_progress >= 90:
+            pos = self._ocr_get_pos(snapshot)
+            if 1 <= pos <= 8:
+                self._positions.append(pos)
+
         if run_scheduler_step:
             self.scheduler.step(now)
 
@@ -685,6 +810,60 @@ class RaceRunner:
         self.samples.append(sample)
         return sample
 
+    def wait_for_settlement(self, *, max_wait_s: float | None = None) -> bool:
+        """Wait up to `settlement_wait_s` (default 15s) after finish for settlement confirmation.
+
+        Polls `is_race_result` / `COUNT_RACE_PAGES` and captures late rank readings.
+        Immediately no-ops in offline replay tests when no live frame provider or
+        vision subsystem is attached.
+        """
+        if self.exit_monitor.counted:
+            return True
+        if self.phase != "navigation_finish" or self._is_cancelled():
+            return False
+        if self.frame_provider is None or (self.page_fsm is None and self.ocr is None):
+            return False
+
+        limit = self.settlement_wait_s if max_wait_s is None else max(0.0, float(max_wait_s))
+        if limit <= 0.0:
+            return False
+
+        wait_start = self.clock()
+        while (self.clock() - wait_start) < limit and not self._is_cancelled():
+            snap = self._capture_snapshot()
+            if snap is not None:
+                page_name: str | None = None
+                if self.page_fsm is not None:
+                    try:
+                        match = self.page_fsm.identify(snapshot=snap)
+                        page_name = match.name
+                    except Exception:
+                        page_name = None
+
+                pos = self._ocr_get_pos(snap)
+                if 1 <= pos <= 8:
+                    self._positions.append(pos)
+
+                is_result = self._ocr_is_race_result(snap)
+                if is_result or (page_name in COUNT_RACE_PAGES):
+                    self.exit_monitor.counted = True
+                    self.exit_monitor.page_name = page_name or "race_results"
+                    self.exit_monitor.reason = "settlement"
+                    self.phase = "settlement"
+                    if self._final_rank is None and self._positions:
+                        self._final_rank = self._positions[-1]
+                    return True
+
+                if page_name in RACE_END_PAGES:
+                    self.exit_monitor.page_name = page_name
+                    return False
+
+            remaining = limit - (self.clock() - wait_start)
+            if remaining <= 0:
+                break
+            self.sleep_fn(min(0.2, remaining))
+        return self.exit_monitor.counted
+
     def run(self, *, max_steps: int | None = None) -> RaceResult:
         """Run the full race loop until finish, settlement, timeout, or cancellation."""
         steps = 0
@@ -707,25 +886,49 @@ class RaceRunner:
                 steps += 1
                 if sample.get("progress", 0) < 0 and self.phase == "racing":
                     self.sleep_fn(self.config.no_progress_sleep_s)
+            if self.phase == "navigation_finish":
+                self.wait_for_settlement()
             return self.finalize()
         finally:
             self.cleanup()
 
-    def finalize(self, *, rank: int | None = None) -> RaceResult:
+    def finalize(self, *, rank: int | None = None, snapshot: Any = None) -> RaceResult:
         """Build final RaceResult, emit incident callback if anomalous, and record stats."""
+        snap = snapshot if snapshot is not None else self._last_snapshot
+        if snap is None and self.frame_provider is not None and self.exit_monitor.counted:
+            snap = self._capture_snapshot()
+
         if rank is not None:
             self._final_rank = rank
-        elif self._final_rank is None and self.ocr is not None and self.exit_monitor.counted:
-            get_pos = getattr(self.ocr, "get_pos", None)
-            if callable(get_pos):
-                try:
-                    pos = get_pos()
-                    if isinstance(pos, int) and pos > 0:
-                        self._final_rank = pos
-                except Exception:
-                    pass
+        elif self._final_rank is None:
+            if self.ocr is not None and (
+                self.exit_monitor.counted
+                or (snap is not None and self._ocr_is_race_result(snap))
+            ):
+                pos = self._ocr_get_pos(snap)
+                if pos > 0:
+                    self._final_rank = pos
+            if self._final_rank is None and self._positions:
+                self._final_rank = self._positions[-1]
+
+        if self._race_rating is None and self.ocr is not None and (
+            self.exit_monitor.counted
+            or (snap is not None and self._ocr_is_race_result(snap))
+        ):
+            rating = self._ocr_get_racescore_rating(snap)
+            if isinstance(rating, int) and rating > 0:
+                self._race_rating = rating
+                logger.info("Get rating from race score rating = %d", rating)
 
         ended_at = self.clock()
+        extra_meta: dict[str, Any] = {}
+        if self._final_rank is not None:
+            extra_meta["final_pos"] = self._final_rank
+        if self._race_rating is not None:
+            extra_meta["rating"] = self._race_rating
+        if self.touchdriver_toggled:
+            extra_meta["touchdriver_toggled"] = True
+
         result = RaceResult(
             mode=self.config.mode,
             track_key=self.config.track_key,
@@ -745,7 +948,11 @@ class RaceRunner:
             dispatched_actions=self._dispatched_count,
             accepted_progress=self.tracker.accepted_progress,
             scheduled_log=list(self.scheduled_log),
+            extra=extra_meta,
         )
+        # Expose `final_pos` and `race_rating` attributes alongside `rank` for parity callers
+        result.final_pos = self._final_rank  # type: ignore[attr-defined]
+        result.race_rating = self._race_rating  # type: ignore[attr-defined]
 
         if not self._finished:
             self._finished = True
@@ -768,6 +975,18 @@ class RaceRunner:
                 )
             if self.stats_store is not None:
                 self.stats_store.record_race(result)
+                if self._race_rating is not None:
+                    self.stats_store.record_event(
+                        "race_rating",
+                        {
+                            "mode": self.config.mode,
+                            "rating": self._race_rating,
+                            "rank": self._final_rank,
+                            "track_key": self.config.track_key,
+                            "car_name": self.config.car_name,
+                        },
+                        timestamp=ended_at,
+                    )
         return result
 
     def cleanup(self) -> None:

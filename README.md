@@ -20,6 +20,10 @@ An open-source, transparent, extensible Windows PC automation engine for Asphalt
   - **SpendGuard（消费熔断）**：默认开启（`spend_guard_enabled: true`, `allow_premium_spend: false`），硬拦截一切蓝币买票与付费确认操作；即便显式开启也受单次会话上限保护。
   - **KillSwitch（全局急停）**：支持全局紧急热键（默认 `F12`）与进程 `atexit`/信号钩子，触发瞬间强制 `release_all()` 并停机。
   - **Dry-Run 模式**：只采集、识别、调度并输出日志，绝不向驱动发送真实硬件按键，便于新赛道与 OCR 规则调试。
+- **全链路 Windows PC 1-to-1 自动化闭环 / Full 1-to-1 Windows PC Automation Parity**
+  - **71 页全覆盖状态机与分发路由**：完整覆盖主页导航、多人一/二/三、生涯（1/2/4/6 章）、寻车、传奇寻车、特殊寻车、SHOWROOM、聚光灯、赏金竞速、自定义活动、擂台、各类免费卡包/每日领取、加载预识别赛道、赛中驾驶与全部结算/异常恢复页面。
+  - **智能选车与补油/补票策略**：支持多行多列车库坐标遍历（MP3 / SHOWROOM / 聚光灯，严格限定 MP3 `[1,3]` / `[2,3]` 补油槽及无油回退备选模式）与车辆特征/段位扫描（MP1 / MP2 / 寻车 / 生涯 / 自定义），并在补票与消费弹窗环节全程强制受 SpendGuard 约束。
+  - **自动恢复与纯 PC 重启**：支持断线重连、顶号定时暂停、黑屏超时自动重启（支持自定义启动路径 / Steam / Epic / Xbox AUMID，空跑模式下严格不执行进程操作）。
 - **完全外置的数据与规则 / Externalized Data & Rules**
   - `data/tracks/routes.json`：423 条清洗校验后的标准赛道动作路由（零非法 Token）。
   - `data/tracks/metadata.json`：260 条赛道元数据与中英文别名映射。
@@ -132,7 +136,7 @@ a9auto-open/
 │   ├── config.py             # 类型化配置与旧版 TOML 迁移
 │   ├── __main__.py           # CLI 入口 (doctor/validate-tracks/dry-run/run/serve/migrate-config)
 │   ├── domain/               # 领域模型、规则引擎、赛道仓库
-│   ├── engine/               # 异步调度器、比赛执行器、状态机、任务、统计与运行时
+│   ├── engine/               # 异步调度器、比赛执行器、状态机、任务、统计、运行时与 PC 流程 (flows/)
 │   ├── capture/              # DPI 感知、窗口管理、WGC 截屏
 │   ├── vision/               # RapidOCR 引擎、模板匹配、ROI 可视化调试
 │   ├── input/                # ViGEmBus 虚拟手柄、前台守卫、消费熔断、急停热键

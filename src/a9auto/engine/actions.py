@@ -1,4 +1,12 @@
-"""PC-only game menu, mode entry, safety guard, and car-selection action executors."""
+"""PC-only game menu, mode entry, safety guard, car-selection, and 71-page action router.
+
+Provides:
+  - Core ``ActionContext`` dependency injection container and configuration helpers.
+  - Backwards-compatible re-exports of all Windows PC flows from
+    ``a9auto.engine.flows.{enter_page, common_flows, select_car}``.
+  - Complete ``dispatch_page_action(match, mode, *, ctx)`` dispatch table mapping
+    all 71 pages in ``data/rules/pages.yaml`` to their exact Windows PC actions.
+"""
 
 from __future__ import annotations
 
@@ -14,10 +22,12 @@ from a9auto.domain.rules import (
     MODE_CAR_HUNT,
     MODE_CAREER,
     MODE_CUSTOM_EVENT,
+    MODE_GAUNTLET,
     MODE_LEGENDARY_HUNT,
     MODE_MP1,
     MODE_MP2,
     MODE_MP3,
+    MODE_RESTART,
     MODE_SHOWROOM,
     MODE_SPECIAL_HUNT,
     MODE_SPOTLIGHT,
@@ -25,17 +35,9 @@ from a9auto.domain.rules import (
 
 logger = logging.getLogger(__name__)
 
-_SERIES_OFFSET: dict[str, int] = {
-    MODE_MP1: 0,
-    MODE_MP2: 1,
-    MODE_MP3: 2,
-}
-
-_SERIES_VERIFY_RULES: dict[str, str] = {
-    MODE_MP1: "is_mp1",
-    MODE_MP2: "is_mp2",
-    MODE_MP3: "is_mp3",
-}
+# ---------------------------------------------------------------------------
+# Shared constants & config helpers (defined before flows.* imports to avoid cycles)
+# ---------------------------------------------------------------------------
 
 DAILY_ENTRY_CODES: dict[str, int] = {
     MODE_CAR_HUNT: 0,
@@ -67,6 +69,115 @@ SETTLEMENT_PAGES: frozenset[str] = frozenset(
         "star_up",
     )
 )
+
+HOME_DISPATCH_PAGES: frozenset[str] = frozenset(
+    (
+        "game_home",
+        "daily_events",
+        "special_events",
+        "multi_player",
+        "career",
+        "legend_pass",
+    )
+)
+
+ERROR_RECOVERY_PAGES: frozenset[str] = frozenset(
+    (
+        "connect_error",
+        "disconnected",
+        "no_connection",
+        "server_error",
+        "system_error",
+        "error_code",
+        "offline_mode",
+        "concurrent_error",
+    )
+)
+
+_TASK_FREE_PACK = "免费抽卡"
+_TASK_GP_PACK = "大奖赛抽卡"
+_TASK_SPONSOR_PACK = "赞助商包"
+_TASK_VIP_PACK = "VIP包"
+_TASK_BONUS_PACK = "奖励包"
+_TASK_DAILY_CLAIM = "每日领取"
+
+_AUTO_DONE_DISPATCH_MODES: frozenset[str] = frozenset(
+    (
+        _TASK_FREE_PACK,
+        _TASK_GP_PACK,
+        _TASK_SPONSOR_PACK,
+        _TASK_VIP_PACK,
+        _TASK_BONUS_PACK,
+        _TASK_DAILY_CLAIM,
+        MODE_RESTART,
+    )
+)
+
+_MODE_ALIASES: dict[str, str] = {
+    "mp1": MODE_MP1,
+    "mp1_zh": MODE_MP1,
+    MODE_MP1: MODE_MP1,
+    "mp2": MODE_MP2,
+    "mp2_zh": MODE_MP2,
+    MODE_MP2: MODE_MP2,
+    "mp3": MODE_MP3,
+    "mp3_zh": MODE_MP3,
+    MODE_MP3: MODE_MP3,
+    "career": MODE_CAREER,
+    "career_zh": MODE_CAREER,
+    MODE_CAREER: MODE_CAREER,
+    "carhunt": MODE_CAR_HUNT,
+    "car_hunt": MODE_CAR_HUNT,
+    "car_hunt_zh": MODE_CAR_HUNT,
+    MODE_CAR_HUNT: MODE_CAR_HUNT,
+    "legendary_hunt": MODE_LEGENDARY_HUNT,
+    "legendary_hunt_zh": MODE_LEGENDARY_HUNT,
+    MODE_LEGENDARY_HUNT: MODE_LEGENDARY_HUNT,
+    "special_hunt": MODE_SPECIAL_HUNT,
+    "special_hunt_zh": MODE_SPECIAL_HUNT,
+    MODE_SPECIAL_HUNT: MODE_SPECIAL_HUNT,
+    "showroom": MODE_SHOWROOM,
+    "showroom_zh": MODE_SHOWROOM,
+    MODE_SHOWROOM: MODE_SHOWROOM,
+    "spotlight": MODE_SPOTLIGHT,
+    "spotlight_event": MODE_SPOTLIGHT,
+    "spotlight_zh": MODE_SPOTLIGHT,
+    MODE_SPOTLIGHT: MODE_SPOTLIGHT,
+    "bounty": MODE_BOUNTY_RACING,
+    "bounty_racing": MODE_BOUNTY_RACING,
+    "drive_syndicate": MODE_BOUNTY_RACING,
+    MODE_BOUNTY_RACING: MODE_BOUNTY_RACING,
+    "custom": MODE_CUSTOM_EVENT,
+    "custom_event": MODE_CUSTOM_EVENT,
+    MODE_CUSTOM_EVENT: MODE_CUSTOM_EVENT,
+    "free_pack": _TASK_FREE_PACK,
+    _TASK_FREE_PACK: _TASK_FREE_PACK,
+    "gp_pack": _TASK_GP_PACK,
+    "prix_pack": _TASK_GP_PACK,
+    _TASK_GP_PACK: _TASK_GP_PACK,
+    "sponsor_pack": _TASK_SPONSOR_PACK,
+    "sponsor": _TASK_SPONSOR_PACK,
+    _TASK_SPONSOR_PACK: _TASK_SPONSOR_PACK,
+    "vip_pack": _TASK_VIP_PACK,
+    _TASK_VIP_PACK: _TASK_VIP_PACK,
+    "bonus_pack": _TASK_BONUS_PACK,
+    _TASK_BONUS_PACK: _TASK_BONUS_PACK,
+    "daily_claim": _TASK_DAILY_CLAIM,
+    "auto_claim": _TASK_DAILY_CLAIM,
+    _TASK_DAILY_CLAIM: _TASK_DAILY_CLAIM,
+    "gauntlet": MODE_GAUNTLET,
+    "clash": MODE_GAUNTLET,
+    MODE_GAUNTLET: MODE_GAUNTLET,
+    "restart": MODE_RESTART,
+    MODE_RESTART: MODE_RESTART,
+}
+
+
+def _normalize_mode_name(mode: Any, default: str = MODE_MP2) -> str:
+    raw = str(mode or "").strip()
+    if not raw:
+        return default
+    return _MODE_ALIASES.get(raw.lower(), _MODE_ALIASES.get(raw, raw))
 
 
 def _finite_number(value: Any, default: float, *, positive: bool = False) -> float:
@@ -196,6 +307,11 @@ class ActionContext:
     on_enter_daily_event: Callable[[Any, int, int], bool] | None = None
     on_left_top_reset: Callable[[], Any] | None = None
     on_enqueue_task: Callable[[str], Any] | None = None
+    # Runtime integration fields (optional, backwards-compatible defaults)
+    on_run_race: Callable[..., Any] | None = None
+    track_repository: Any = None
+    stop_event: Any = None
+    state: dict[str, Any] = field(default_factory=dict)
 
     def snapshot(self) -> Any:
         if self.frame_provider is None:
@@ -236,304 +352,35 @@ class ActionContext:
         if callable(self.on_reset_to_page):
             self.on_reset_to_page(target_page)
             return
-        # Default safe PC navigation fallback: back out to top menu
-        self.press_group(["B"] * 3, 0.5)
+        reset_to_page(target_page, self)
 
     def back_to_home(self) -> None:
         if callable(self.on_back_to_home):
             self.on_back_to_home()
             return
-        self.press_group(["B"] * 5, 0.5)
+        back_to_home(self)
 
     def left_top_reset(self) -> None:
         if callable(self.on_left_top_reset):
             self.on_left_top_reset()
             return
-        self.press_group(["DPAD_LEFT"] * 6, 0.1)
-        self.press_group(["DPAD_UP"] * 3, 0.1)
+        left_top_reset(self)
 
     def enqueue_task(self, mode_name: str | None) -> str | None:
         if callable(self.on_enqueue_task) and mode_name:
             self.on_enqueue_task(mode_name)
         elif self.task_scheduler is not None and mode_name:
-            self.task_scheduler.current_task = mode_name
+            enqueue_fn = getattr(self.task_scheduler, "enqueue_task", None)
+            if callable(enqueue_fn):
+                enqueue_fn(mode_name, now=self.clock())
+            else:
+                self.task_scheduler.current_task = mode_name
         return mode_name
 
 
 # ---------------------------------------------------------------------------
-# Multiplayer & Career entry
+# Pure decision helpers preserved for backwards compatibility
 # ---------------------------------------------------------------------------
-
-
-def series_key_groups(mode: str, *, retry: bool = False) -> list[tuple[list[str], float]]:
-    """Return verified PC directional key groups for MP1 / MP2 / MP3 entry."""
-    offset = _SERIES_OFFSET[mode]
-    groups: list[tuple[list[str], float]] = [
-        (["DPAD_LEFT"] * (5 if retry else 7), 0.3),
-    ]
-    if offset:
-        groups.append((["DPAD_RIGHT"] * offset, 0.5))
-    groups.append((["A"], 1.0 if retry else 2.0))
-    return groups
-
-
-def verify_series(mode: str, *, ocr: Any, snapshot: Any = None) -> bool:
-    rule = _SERIES_VERIFY_RULES[mode]
-    return _invoke_ocr_rule(ocr, rule, snapshot)
-
-
-def enter_series(mode: str, *, ctx: ActionContext) -> bool:
-    """Enter MP1, MP2, or MP3 on Windows PC with one clean retry."""
-    ctx.reset_to_page("multi_player")
-    groups = series_key_groups(mode, retry=False)
-    for keys, interval in groups[:-1]:
-        ctx.press_group(keys, interval)
-    ctx.sleep(2.0)
-    ctx.press_group(*groups[-1])
-
-    if ctx.get_page_name() == "continue_page":
-        ctx.press_group(["A"] * 3, 3.0)
-    if verify_series(mode, ocr=ctx.ocr, snapshot=ctx.snapshot()):
-        return True
-
-    ctx.back_to_home()
-    ctx.reset_to_page("multi_player")
-    for keys, interval in series_key_groups(mode, retry=True):
-        ctx.press_group(keys, interval)
-    return verify_series(mode, ocr=ctx.ocr, snapshot=ctx.snapshot())
-
-
-def enter_mp1(*, ctx: ActionContext) -> bool:
-    return enter_series(MODE_MP1, ctx=ctx)
-
-
-def enter_mp2(*, ctx: ActionContext) -> bool:
-    return enter_series(MODE_MP2, ctx=ctx)
-
-
-def enter_mp3(*, ctx: ActionContext) -> bool:
-    if callable(ctx.on_reset_mp3_free_gas):
-        ctx.on_reset_mp3_free_gas()
-    return enter_series(MODE_MP3, ctx=ctx)
-
-
-def enter_career(*, ctx: ActionContext) -> bool:
-    """Enter Career mode using verified PC directional key groups."""
-    ctx.press_group(["B"] * 5, 2.0)
-    ctx.press_group(["DPAD_DOWN"] * 4, 0.1)
-    ctx.press_group(["DPAD_RIGHT"] * 7, 0.1)
-    for _ in range(2):
-        if ctx.get_page_name() == "career":
-            ctx.press_group(["A"], 2.0)
-            return True
-    return False
-
-
-# ---------------------------------------------------------------------------
-# Spend-guarded purchase rejection, settlement/next, and black-screen restart
-# ---------------------------------------------------------------------------
-
-
-def handle_confirm_buy(
-    *,
-    ctx: ActionContext,
-    reason: str = "confirm_buy_popup",
-    cost: int = 0,
-    allow_confirm_if_authorized: bool = False,
-) -> dict[str, Any]:
-    """Handle `confirm_buy` popup while strictly enforcing SpendGuard.
-
-    By default (and whenever SpendGuard denies or is absent), rejects the
-    purchase via `["B"] * 3` and re-enqueues the configured mode.
-    """
-    authorized = False
-    if allow_confirm_if_authorized and ctx.spend_guard is not None:
-        authorize_fn = getattr(ctx.spend_guard, "authorize_spend", None)
-        if callable(authorize_fn):
-            authorized = bool(authorize_fn(reason=reason, cost=cost))
-
-    if authorized:
-        ctx.press_group(["A"], 1.0)
-        return {"action": "confirmed", "authorized": True, "reason": reason}
-
-    # Safe default: hard-reject purchase confirmation
-    logger.warning("SpendGuard blocked confirm_buy (%s, cost=%s); sending B*3", reason, cost)
-    ctx.press_group(["B"] * 3, 0.3)
-    mode = ctx.config.get(
-        "模式",
-        ctx.config.get("task", {}).get("模式", ctx.config.get("task", {}).get("mode", MODE_MP2)),
-    )
-    enqueued = ctx.enqueue_task(mode)
-    return {
-        "action": "rejected",
-        "authorized": False,
-        "reason": reason,
-        "enqueued_task": enqueued,
-    }
-
-
-def handle_settlement_or_next(page_name: str, *, ctx: ActionContext) -> bool:
-    """Advance settlement / reward / next-button screens cleanly on PC."""
-    if page_name in SETTLEMENT_PAGES:
-        ctx.press_group(["A"], 1.0)
-        return True
-    return False
-
-
-def restart_game(
-    *,
-    ctx: ActionContext,
-    reason: str = "manual",
-    page_name: str | None = None,
-) -> bool:
-    """Invoke clean PC restart hook, release all inputs, and record restart stat."""
-    if ctx.backend is not None and not ctx.dry_run:
-        release_all = getattr(ctx.backend, "release_all", None)
-        if callable(release_all):
-            release_all()
-
-    wait_s = get_restart_wait_seconds(ctx.config)
-    if ctx.stats_store is not None:
-        mode = str(ctx.config.get("模式", ctx.config.get("task", {}).get("mode", "")) or "")
-        ctx.stats_store.record_restart(reason=reason, mode=mode)
-
-    if callable(ctx.on_restart_game):
-        return bool(ctx.on_restart_game(reason=reason, page_name=page_name, wait_seconds=wait_s))
-
-    logger.info("No on_restart_game hook configured; waiting %.1fs after restart trigger (%s)", wait_s, reason)
-    if wait_s > 0:
-        ctx.sleep(wait_s)
-    return True
-
-
-def restart_if_black_screen_timeout(
-    black_screen_started_at: float | None,
-    *,
-    now: float,
-    ctx: ActionContext,
-) -> bool:
-    """Trigger a game restart if black screen duration exceeds configured timeout."""
-    if black_screen_started_at is None:
-        return False
-    timeout_s = get_black_screen_timeout(ctx.config)
-    if (now - black_screen_started_at) > timeout_s:
-        restart_game(ctx=ctx, reason="black_screen_timeout")
-        return True
-    return False
-
-
-# ---------------------------------------------------------------------------
-# Car selection strategy, garage navigation, and resource decisions
-# ---------------------------------------------------------------------------
-
-
-def split_features(feature: str | Sequence[str] | None) -> list[str]:
-    if isinstance(feature, str):
-        return [token.strip() for token in feature.replace("!", "").split(",") if token.strip()]
-    return [str(x) for x in (feature or ()) if x]
-
-
-def is_available_car(car_name: str, available_cars: Sequence[str]) -> str | None:
-    """Return the first matching feature substring, or None."""
-    for feat in available_cars:
-        if feat in car_name:
-            return feat
-    return None
-
-
-def _parse_position(value: Any) -> tuple[int, int]:
-    if isinstance(value, Mapping):
-        row, col = value.get("row"), value.get("col")
-    else:
-        row, col = value
-    return int(row), int(col)
-
-
-def get_mp3_free_gas_indexes(positions: Sequence[Any]) -> list[int]:
-    """Allow only explicitly configured [1, 3] and [2, 3] MP3 refill slots."""
-    indexes: list[int] = []
-    for idx, pos in enumerate(positions):
-        try:
-            if _parse_position(pos) in MP3_REFILL_SLOTS:
-                indexes.append(idx)
-        except (TypeError, ValueError):
-            continue
-    return indexes
-
-
-def position_key_groups(position: Any) -> list[tuple[str, int]]:
-    """Return 1-based directional moves relative to reset top-left garage slot."""
-    row, col = _parse_position(position)
-    if row < 1 or col < 1:
-        raise ValueError("Garage positions must be 1-based (row >= 1, col >= 1)")
-    return [("DPAD_RIGHT", col - 1), ("DPAD_DOWN", row - 1)]
-
-
-@dataclass(frozen=True)
-class CarChoice:
-    index: int | None
-    position: tuple[int, int] | None
-    action: str  # "select" | "free_refill" | "exhausted"
-    feature: str | None = None
-
-
-def choose_car(
-    positions: Sequence[Any],
-    observations: Mapping[int, Mapping[str, Any]],
-    *,
-    feature: str | Sequence[str] = "",
-    free_refill: bool = False,
-    refill_used: bool = False,
-    mp3: bool = False,
-) -> CarChoice:
-    """Select the first car with gas > 0, else prefer longest refill time if allowed."""
-    features = split_features(feature)
-    eligible: list[tuple[int, tuple[int, int], Mapping[str, Any], str | None]] = []
-
-    for idx, pos in enumerate(positions):
-        obs = observations.get(idx)
-        if not obs:
-            continue
-        matched = is_available_car(str(obs.get("name", "")), features) if features else None
-        if features and matched is None:
-            continue
-        eligible.append((idx, _parse_position(pos), obs, matched))
-
-    for idx, pos, obs, matched in eligible:
-        if int(obs.get("gas", 0) or 0) > 0:
-            return CarChoice(idx, pos, "select", matched)
-
-    if free_refill and not refill_used:
-        candidates = [
-            entry
-            for entry in eligible
-            if (not mp3 or entry[1] in MP3_REFILL_SLOTS)
-            and int(entry[2].get("refill_time", -1)) >= 0
-        ]
-        if candidates:
-            idx, pos, _, matched = max(candidates, key=lambda x: int(x[2]["refill_time"]))
-            return CarChoice(idx, pos, "free_refill", matched)
-
-    return CarChoice(None, None, "exhausted", None)
-
-
-def move_to_garage_position(
-    positions: Sequence[Any],
-    *,
-    select_count: int = 0,
-    reset: bool = True,
-    ctx: ActionContext,
-) -> bool:
-    """Navigate garage grid to `positions[select_count]` using PC D-pad steps."""
-    if not 0 <= select_count < len(positions):
-        return False
-    if reset:
-        ctx.left_top_reset()
-    for key, count in position_key_groups(positions[select_count]):
-        if count > 0:
-            ctx.press_group([key] * count, 0.15)
-    ctx.sleep(2.0)
-    return True
 
 
 @dataclass(frozen=True)
@@ -595,15 +442,120 @@ def gas_decision(
     return ResourceDecision("end_task", "no_gas")
 
 
-def leave_ticket_page_if_needed(*, ctx: ActionContext) -> bool:
-    if _invoke_ocr_rule(ctx.ocr, "is_ticket_page", ctx.snapshot()):
-        ctx.press_group(["B"], 0.3)
-        return True
-    return False
+# ---------------------------------------------------------------------------
+# Re-export all PC flow functions from a9auto.engine.flows.*
+# (Imported after ActionContext & core constants so flows.* can import them safely.)
+# ---------------------------------------------------------------------------
+
+from a9auto.engine.flows.common_flows import (  # noqa: E402
+    ASPHALT_PROCESS_NAMES,
+    DEFAULT_XBOX_AUMID,
+    EPIC_ASPHALT_FOLDER_NAME,
+    EXTENDED_SETTLEMENT_PAGES,
+    HOME_TABS,
+    REWARD_EXIT_PAGES,
+    STEAM_ASPHALT9_APP_ID,
+    AdCountdownTracker,
+    carhunt_page_action,
+    check_black_screen_timeout,
+    check_next_showroom_stage,
+    enter_race,
+    enter_showroom_race,
+    get_custom_showroom_stage,
+    handle_concurrent_error,
+    handle_confirm_buy,
+    handle_connect_error,
+    handle_demoted,
+    handle_disconnected,
+    handle_empty_page,
+    handle_game_home,
+    handle_promoted,
+    handle_settlement_or_next,
+    handle_system_error,
+    is_black_screen,
+    leave_ad_page_or_restart,
+    leave_ticket_page_if_needed,
+    next_showroom_stage,
+    nextbutton_page_action,
+    pc_restart,
+    play_next_stage,
+    process_gas_page,
+    process_reward_page,
+    process_spotlight_page,
+    process_ticket_page,
+    reset_to_page,
+    restart_game,
+    restart_if_black_screen_timeout,
+    select_gauntlet_opponent,
+    select_showroom_stage,
+    select_special_hunt_stage,
+    select_special_stage,
+    select_spotlight_stage,
+    validate_world_series,
+    watch_ad_and_return,
+)
+from a9auto.engine.flows.enter_page import (  # noqa: E402
+    _auto_claim,
+    _enter_daily_events,
+    _enter_series,
+    auto_claim_daily,
+    auto_claim_task,
+    back_to_home,
+    bonus_pack,
+    enter_bonus_pack,
+    enter_career,
+    enter_career_1,
+    enter_daily_claim,
+    enter_free_pack,
+    enter_gauntlet,
+    enter_gp_pack,
+    enter_mp1,
+    enter_mp2,
+    enter_mp3,
+    enter_series,
+    enter_sponsor_pack,
+    enter_trick_gauntlet,
+    enter_vip_pack,
+    free_pack,
+    gauntlet,
+    prix_pack,
+    reset_to_career,
+    select_special_event,
+    series_key_groups,
+    skip_claim,
+    sponsor_pack,
+    trick_gauntlet,
+    verify_series,
+    vip_pack,
+)
+from a9auto.engine.flows.select_car import (  # noqa: E402
+    DIVISION_DEMOTE,
+    DIVISION_RIGHT_COUNT,
+    DIVISION_UPGRADE,
+    FEATURE_SELECTION_MODES,
+    POSITION_SELECTION_MODES,
+    CarChoice,
+    choose_car,
+    get_demoted_division,
+    get_division,
+    get_mp3_free_gas_indexes,
+    get_race_config,
+    get_upgrade_division,
+    is_available_car,
+    left_top_reset,
+    move_to_garage_position,
+    move_to_position_v2,
+    other_series_reset,
+    position_key_groups,
+    select_car,
+    select_mp1_car,
+    split_features,
+    world_series_reset,
+)
 
 
 # ---------------------------------------------------------------------------
-# Daily / Special-Event carousel extension points
+# Daily / Special-Event carousel wrappers (respect ctx.on_enter_daily_event hook)
 # ---------------------------------------------------------------------------
 
 
@@ -614,43 +566,929 @@ def enter_daily_event(
     attempts: int = 0,
     ctx: ActionContext,
 ) -> bool:
-    """Clean extension point for daily/special-event carousels (no guessed keystrokes)."""
-    code = DAILY_ENTRY_CODES.get(mode_name)
+    """Enter a Daily or Special Event via registered hook or PC carousel flow."""
+    norm = _normalize_mode_name(mode_name, mode_name)
+    code = DAILY_ENTRY_CODES.get(norm)
     if code is None:
         raise ValueError(f"Unsupported daily/special event mode: {mode_name!r}")
     if callable(ctx.on_enter_daily_event):
         return bool(ctx.on_enter_daily_event(page, code, attempts))
-    logger.warning(
-        "Carousel handler not registered for %s (code=%d); refusing to emit unverified keystrokes",
-        mode_name,
-        code,
-    )
-    return False
+    return _enter_daily_events(page, code, attempts, ctx=ctx)
 
 
-def enter_carhunt(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_carhunt(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_CAR_HUNT, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_legend_carhunt(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_legend_carhunt(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_LEGENDARY_HUNT, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_custom_event(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_custom_event(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_CUSTOM_EVENT, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_special_hunt(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_special_hunt(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_SPECIAL_HUNT, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_showroom(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_showroom(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_SHOWROOM, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_spotlight_event(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_spotlight_event(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_SPOTLIGHT, page=page, attempts=attempts, ctx=ctx)
 
 
-def enter_bounty_racing(*, page: Any = None, attempts: int = 0, ctx: ActionContext) -> bool:
+def enter_bounty_racing(ctx: ActionContext, *, page: Any = None, attempts: int = 0) -> bool:
     return enter_daily_event(MODE_BOUNTY_RACING, page=page, attempts=attempts, ctx=ctx)
+
+
+enter_drive_syndicate = enter_bounty_racing
+
+
+# ---------------------------------------------------------------------------
+# Mode dispatch & complete 71-page PC routing table
+# ---------------------------------------------------------------------------
+
+
+def _mark_scheduler_task_done(ctx: ActionContext, task_name: str) -> None:
+    sched = ctx.task_scheduler
+    if sched is None:
+        return
+    now = ctx.clock()
+    mark_fn = getattr(sched, "mark_task_done", None)
+    if callable(mark_fn):
+        try:
+            mark_fn(task_name, now=now)
+            return
+        except TypeError:
+            pass
+    set_done = getattr(sched, "set_done", None)
+    if callable(set_done):
+        try:
+            set_done(now)
+        except TypeError:
+            set_done()
+
+
+def dispatch_mode_entry(
+    mode: str | None,
+    *,
+    ctx: ActionContext,
+    page: str = "game_home",
+) -> dict[str, Any]:
+    """Dispatch the active task/mode from any home-bar tab or hub screen."""
+    norm = _normalize_mode_name(mode, MODE_MP2)
+
+    entry_table: dict[str, tuple[str, Callable[[], Any], str]] = {
+        MODE_MP1: ("enter_mp1", lambda: enter_mp1(ctx), "进入多人一 (全球联赛)"),
+        MODE_MP2: ("enter_mp2", lambda: enter_mp2(ctx), "进入多人二 (赛季系列赛)"),
+        MODE_MP3: ("enter_mp3", lambda: enter_mp3(ctx), "进入多人三 (合作系列赛)"),
+        MODE_CAREER: ("enter_career", lambda: enter_career(ctx), "进入生涯模式"),
+        MODE_CAR_HUNT: ("enter_carhunt", lambda: enter_carhunt(ctx, page=page), "进入寻车活动"),
+        MODE_LEGENDARY_HUNT: (
+            "enter_legend_carhunt",
+            lambda: enter_legend_carhunt(ctx, page=page),
+            "进入传奇寻车活动",
+        ),
+        MODE_SPECIAL_HUNT: (
+            "enter_special_hunt",
+            lambda: enter_special_hunt(ctx, page=page),
+            "进入特殊寻车活动",
+        ),
+        MODE_SHOWROOM: ("enter_showroom", lambda: enter_showroom(ctx, page=page), "进入 SHOWROOM"),
+        MODE_SPOTLIGHT: (
+            "enter_spotlight_event",
+            lambda: enter_spotlight_event(ctx, page=page),
+            "进入聚光灯活动",
+        ),
+        MODE_BOUNTY_RACING: (
+            "enter_bounty_racing",
+            lambda: enter_bounty_racing(ctx, page=page),
+            "进入赏金竞速/车联",
+        ),
+        MODE_CUSTOM_EVENT: (
+            "enter_custom_event",
+            lambda: enter_custom_event(ctx, page=page),
+            "进入自定义活动",
+        ),
+        _TASK_FREE_PACK: ("enter_free_pack", lambda: enter_free_pack(ctx), "领取免费经典包"),
+        _TASK_GP_PACK: ("enter_gp_pack", lambda: enter_gp_pack(ctx), "领取大奖赛免费包"),
+        _TASK_SPONSOR_PACK: ("enter_sponsor_pack", lambda: enter_sponsor_pack(ctx), "领取赞助商包"),
+        _TASK_VIP_PACK: ("enter_vip_pack", lambda: enter_vip_pack(ctx), "领取 VIP 免费包"),
+        _TASK_BONUS_PACK: ("enter_bonus_pack", lambda: enter_bonus_pack(ctx), "领取奖励包"),
+        _TASK_DAILY_CLAIM: ("enter_daily_claim", lambda: enter_daily_claim(ctx), "自动领取每日奖励"),
+        MODE_GAUNTLET: ("enter_gauntlet", lambda: enter_gauntlet(ctx), "进入擂台模式"),
+        MODE_RESTART: (
+            "pc_restart",
+            lambda: restart_game(ctx, reason="scheduled_restart", page_name=page),
+            "执行定时 PC 重启",
+        ),
+    }
+
+    spec = entry_table.get(norm)
+    if spec is None:
+        res = handle_game_home(ctx)
+        return {
+            "page": page,
+            "mode": norm,
+            "action": "handle_game_home",
+            "handled": True,
+            "result": res,
+            "description": f"未知任务模式 {norm}，清理主页覆盖层",
+        }
+
+    action_name, fn, desc = spec
+    result = fn()
+    if norm in _AUTO_DONE_DISPATCH_MODES:
+        _mark_scheduler_task_done(ctx, norm)
+    return {
+        "page": page,
+        "mode": norm,
+        "action": action_name,
+        "handled": True,
+        "result": result,
+        "description": desc,
+    }
+
+
+def _extract_track_metadata_rows(ctx: ActionContext) -> list[dict[str, Any]] | None:
+    repo = ctx.track_repository
+    if repo is None:
+        return None
+    meta = getattr(repo, "metadata", None)
+    if not meta:
+        return None
+    return [
+        {
+            "tracken": m.tracken,
+            "trackcn": m.trackcn,
+            "location": m.location,
+            "track_lite": m.track_lite,
+        }
+        for m in meta
+    ]
+
+
+def _handle_loading_race_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    """Capture track identity from ``loading_race`` before the banner fades."""
+    _ = page_text, action_args
+    snap = ctx.snapshot()
+    track_info: dict[str, Any] | None = None
+    if snap is not None and ctx.ocr is not None and callable(getattr(ctx.ocr, "get_track", None)):
+        tracks = _extract_track_metadata_rows(ctx)
+        try:
+            if tracks is not None:
+                track_info = ctx.ocr.get_track(snap, mode=mode, tracks=tracks)
+            else:
+                track_info = ctx.ocr.get_track(snap, mode=mode)
+        except TypeError:
+            try:
+                track_info = ctx.ocr.get_track(snap, mode=mode)
+            except TypeError:
+                try:
+                    track_info = ctx.ocr.get_track(snap)
+                except Exception:
+                    logger.debug("loading_race track OCR failed", exc_info=True)
+        except Exception:
+            logger.debug("loading_race track OCR failed", exc_info=True)
+
+    if isinstance(track_info, Mapping) and (
+        track_info.get("tracken") or track_info.get("trackcn")
+    ):
+        cached = dict(track_info)
+        ctx.state["pre_race_track"] = cached
+        track_label = str(cached.get("trackcn") or cached.get("tracken") or "")
+        desc = f"比赛加载中，预识别赛道: {track_label}"
+    else:
+        cached = None
+        desc = "比赛加载中，等待赛道识别与进入赛道"
+
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": "loading_race_track_ocr",
+        "handled": True,
+        "track": cached,
+        "result": cached,
+        "description": desc,
+    }
+
+
+def _handle_racing_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    pre_track = ctx.state.pop("pre_race_track", None)
+    race_result: Any = None
+    if callable(ctx.on_run_race):
+        try:
+            race_result = ctx.on_run_race(mode, pre_recognized_track=pre_track)
+        except TypeError:
+            race_result = ctx.on_run_race(mode)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": "run_race",
+        "handled": True,
+        "pre_recognized_track": pre_track,
+        "result": race_result,
+        "description": f"执行比赛驾驶 ({mode})",
+    }
+
+
+def _handle_press_a_stage(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+    *,
+    action_label: str,
+    description: str,
+    interval_s: float = 1.0,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    ctx.press_group(["A"], interval_s)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": action_label,
+        "handled": True,
+        "result": True,
+        "description": description,
+    }
+
+
+def _handle_press_b_dismiss(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+    *,
+    action_label: str,
+    description: str,
+    count: int = 1,
+    interval_s: float = 0.5,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    ctx.press_group(["B"] * max(1, count), interval_s)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": action_label,
+        "handled": True,
+        "result": True,
+        "description": description,
+    }
+
+
+def _handle_wait_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+    *,
+    action_label: str,
+    description: str,
+) -> dict[str, Any]:
+    _ = page_text, action_args, ctx
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": action_label,
+        "handled": True,
+        "result": True,
+        "description": description,
+    }
+
+
+def _handle_settlement_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = action_args
+    res = handle_settlement_or_next(page_name, ctx, page_text=page_text or None)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": f"settlement:{page_name}",
+        "handled": True,
+        "result": res,
+        "description": f"处理结算/奖励页面 ({page_name})",
+    }
+
+
+def _handle_error_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    if page_name == "connect_error":
+        res = handle_connect_error(ctx)
+        desc = f"处理连接错误 ({res.get('action')})"
+        act = "handle_connect_error"
+    elif page_name == "concurrent_error":
+        res = handle_concurrent_error(ctx)
+        desc = f"处理并行存取/顶号 ({res.get('action')})"
+        act = "handle_concurrent_error"
+    else:
+        res = handle_disconnected(ctx, page_name=page_name)
+        desc = f"处理网络/系统异常 ({page_name} -> {res.get('action')})"
+        act = f"handle_{page_name}"
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": act,
+        "handled": True,
+        "result": res,
+        "description": desc,
+    }
+
+
+def _handle_grand_prix_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    if mode == _TASK_GP_PACK:
+        res = enter_gp_pack(ctx)
+        _mark_scheduler_task_done(ctx, _TASK_GP_PACK)
+        return {
+            "page": page_name,
+            "mode": mode,
+            "action": "enter_gp_pack",
+            "handled": True,
+            "result": res,
+            "description": "在大奖赛页面尝试领取免费包",
+        }
+    ctx.press_group(["B"], 1.0)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": "leave_grand_prix",
+        "handled": True,
+        "result": True,
+        "description": "当前非大奖赛任务，按 B 退出大奖赛页面",
+    }
+
+
+def _handle_drive_syndicate_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    if mode == MODE_BOUNTY_RACING:
+        ctx.press_group(["DPAD_RIGHT"] * 3, 0.2)
+        ctx.press_button("A")
+        return {
+            "page": page_name,
+            "mode": mode,
+            "action": "drive_syndicate_enter",
+            "handled": True,
+            "result": True,
+            "description": "赏金竞速/车联页面进入赛事",
+        }
+    return dispatch_mode_entry(mode, ctx=ctx, page=page_name)
+
+
+def _handle_select_car_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    res = select_car(mode, ctx=ctx)
+    car_name = res.get("car_name") or ""
+    status = res.get("status", "unknown")
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": f"select_car:{status}",
+        "handled": True,
+        "result": res,
+        "description": f"选车流程 ({mode}): {status}" + (f" [{car_name}]" if car_name else ""),
+    }
+
+
+def _handle_car_info_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    res = enter_race(ctx)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": str(res.get("action") or "enter_race"),
+        "handled": True,
+        "result": res,
+        "description": f"车辆详情页执行发车检查 ({res.get('action')})",
+    }
+
+
+def _handle_tickets_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    res = process_ticket_page(ctx)
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": f"tickets:{res.get('action')}",
+        "handled": True,
+        "result": res,
+        "description": f"处理补票弹窗 ({res.get('action')})",
+    }
+
+
+def _handle_confirm_buy_page(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    res = handle_confirm_buy(ctx, reason="confirm_buy_page")
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": f"confirm_buy:{res.get('action')}",
+        "handled": True,
+        "result": res,
+        "description": f"SpendGuard 拦截付费确认弹窗 ({res.get('action')})",
+    }
+
+
+def _handle_empty_dispatch(
+    page_name: str,
+    mode: str,
+    page_text: str,
+    action_args: tuple[Any, ...],
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    _ = page_text, action_args
+    res = handle_empty_page(ctx)
+    act = str(res.get("action") or "press_b")
+    desc = (
+        "检测到黑屏超时，已触发 PC 重启"
+        if act == "restarted"
+        else "检测到黑屏，持续计时等待恢复"
+        if act == "black_screen_wait"
+        else "未识别页面，按 B 尝试返回"
+    )
+    return {
+        "page": page_name,
+        "mode": mode,
+        "action": f"empty:{act}",
+        "handled": True,
+        "result": res,
+        "description": desc,
+    }
+
+
+# Explicit 1-to-1 handler map covering ALL 71 pages in data/rules/pages.yaml (+ star_up)
+PAGE_ACTION_HANDLERS: dict[
+    str,
+    Callable[[str, str, str, tuple[Any, ...], ActionContext], dict[str, Any]],
+] = {
+    # --- Home & Task Dispatch (6 pages) ---
+    "game_home": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    "daily_events": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    "special_events": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    "multi_player": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    "career": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    "legend_pass": lambda p, m, t, a, c: dispatch_mode_entry(m, ctx=c, page=p),
+    # --- Mode & Stage Pages (17 pages) ---
+    "world_series": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "validate_world_series",
+        "handled": True,
+        "result": validate_world_series(c),
+        "description": "校验多人一 (世界系列赛) 并进入选车",
+    },
+    "season_series": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="enter_season_series", description="多人二 (赛季系列赛) 按 A 进入选车"
+    ),
+    "coop_series": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="enter_coop_series", description="多人三 (合作系列赛) 按 A 进入选车"
+    ),
+    "carhunt": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "carhunt_page_action",
+        "handled": True,
+        "result": carhunt_page_action(c),
+        "description": "寻车页面定位并进入选车",
+    },
+    "special_hunt": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "select_special_hunt_stage",
+        "handled": True,
+        "result": select_special_hunt_stage(c),
+        "description": "特殊寻车选择配置阶段",
+    },
+    "special_hunt_start": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="special_hunt_start", description="特殊寻车开始页按 A 进入选车"
+    ),
+    "showroom": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "select_showroom_stage",
+        "handled": True,
+        "result": select_showroom_stage(c),
+        "description": "SHOWROOM 选择阶段",
+    },
+    "showroom_start": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "enter_showroom_race",
+        "handled": True,
+        "result": enter_showroom_race(c),
+        "description": "SHOWROOM 开始页检查完成/解锁状态并进入比赛",
+    },
+    "spotlight_event": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "process_spotlight_page",
+        "handled": True,
+        "result": process_spotlight_page(c, page_text=t or None),
+        "description": "聚光灯主页选择阶段",
+    },
+    "spotlight_event_start": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="spotlight_event_start", description="聚光灯开始页按 A 进入选车"
+    ),
+    "career_start_2": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="career_start_2", description="生涯第二章按 A 进入选车"
+    ),
+    "career_start_6": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="career_start_6", description="生涯第六章按 A 进入选车"
+    ),
+    "custom_event": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="custom_event_start", description="自定义活动页按 A 进入选车"
+    ),
+    "drive_syndicate": _handle_drive_syndicate_page,
+    "gauntlet_home": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="gauntlet_home_enter", description="擂台主页按 A 进入对手选择"
+    ),
+    "gauntlet_select_opponent": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "select_gauntlet_opponent",
+        "handled": True,
+        "result": select_gauntlet_opponent(c),
+        "description": "擂台评估 3 名对手防守分并挑战最低分对手",
+    },
+    "start_race": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="start_race", description="开始比赛页面按 A 发车"
+    ),
+    # --- Car Selection & Pre-Race (3 pages) ---
+    "select_car": _handle_select_car_page,
+    "car_info": _handle_car_info_page,
+    "tickets": _handle_tickets_page,
+    # --- Loading, Searching & Racing (6 pages) ---
+    "loading_race": _handle_loading_race_page,
+    "racing": _handle_racing_page,
+    "searching": lambda p, m, t, a, c: (
+        c.press_group(["Y"], 1.0)
+        or {
+            "page": p,
+            "mode": m,
+            "action": "searching_keepalive",
+            "handled": True,
+            "result": True,
+            "description": "匹配对手中，发送 Y 保持活跃",
+        }
+    ),
+    "loading_game": lambda p, m, t, a, c: _handle_wait_page(
+        p, m, t, a, c, action_label="loading_game_wait", description="游戏启动加载中，等待进入主页"
+    ),
+    "legendary_hunt_loading": lambda p, m, t, a, c: _handle_wait_page(
+        p, m, t, a, c, action_label="legendary_hunt_loading_wait", description="通行证寻车加载中"
+    ),
+    "scene_loading": lambda p, m, t, a, c: _handle_wait_page(
+        p, m, t, a, c, action_label="scene_loading_wait", description="游戏场景加载中"
+    ),
+    # --- Settlement, Rewards & Menus (23 pages + unregistered star_up) ---
+    "continue_page": _handle_settlement_page,
+    "race_results": _handle_settlement_page,
+    "race_score": _handle_settlement_page,
+    "race_reward": _handle_settlement_page,
+    "milestone_reward": _handle_settlement_page,
+    "club_reward": _handle_settlement_page,
+    "vip_reward": _handle_settlement_page,
+    "claim_reward": _handle_settlement_page,
+    "season_reward": _handle_settlement_page,
+    "next_button_page": _handle_settlement_page,
+    "gauntlet_race_result": _handle_settlement_page,
+    "promoted": _handle_settlement_page,
+    "demoted": _handle_settlement_page,
+    "star_up": _handle_settlement_page,
+    "card_pack": _handle_settlement_page,
+    "daily_goals": _handle_settlement_page,
+    "completed_condition": _handle_settlement_page,
+    "assemble": _handle_settlement_page,
+    "club": _handle_settlement_page,
+    "friends": _handle_settlement_page,
+    "no_opponents": _handle_settlement_page,
+    "select_user": _handle_settlement_page,
+    "credits_shop": lambda p, m, t, a, c: _handle_press_b_dismiss(
+        p,
+        m,
+        t,
+        a,
+        c,
+        action_label="leave_credits_shop",
+        description="检测到金币商店页面，安全按 B*2 退出（禁止确认购买）",
+        count=2,
+        interval_s=0.5,
+    ),
+    "grand_prix": _handle_grand_prix_page,
+    # --- Errors, Popups & System Screens (16 pages) ---
+    "confirm_buy": _handle_confirm_buy_page,
+    "connect_error": _handle_error_page,
+    "disconnected": _handle_error_page,
+    "no_connection": _handle_error_page,
+    "server_error": _handle_error_page,
+    "system_error": _handle_error_page,
+    "error_code": _handle_error_page,
+    "offline_mode": _handle_error_page,
+    "concurrent_error": _handle_error_page,
+    "no_mp": lambda p, m, t, a, c: {
+        "page": p,
+        "mode": m,
+        "action": "restart_no_mp",
+        "handled": True,
+        "result": restart_game(c, reason="no_mp", page_name=p),
+        "description": "检测到无多人赛事页面，触发 PC 重启恢复网络",
+    },
+    "split_screen": lambda p, m, t, a, c: _handle_press_b_dismiss(
+        p, m, t, a, c, action_label="leave_split_screen", description="退出分屏模式页面"
+    ),
+    "connect_controller": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="dismiss_connect_controller", description="确认手柄连接提示"
+    ),
+    "connected_controller": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="dismiss_connected_controller", description="关闭手柄已连接提示"
+    ),
+    "switch_home": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="dismiss_home_overlay", description="确认返回游戏窗口"
+    ),
+    "sleep_mode": lambda p, m, t, a, c: _handle_press_a_stage(
+        p, m, t, a, c, action_label="wake_sleep_mode", description="唤醒休眠提示页面"
+    ),
+    "empty": _handle_empty_dispatch,
+}
+
+
+def _extract_press_args(args: Sequence[Any]) -> tuple[list[str], float]:
+    """Parse YAML ``press_button`` / ``press_group`` args into ``(buttons, interval_s)``."""
+    if not args:
+        return [], 0.3
+    first = args[0]
+    interval = 0.3
+    if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool):
+        interval = max(0.05, float(args[1]))
+    if isinstance(first, (list, tuple)):
+        buttons = [str(b) for b in first if isinstance(b, str) and b]
+        return buttons, interval
+    buttons = [str(a) for a in args if isinstance(a, str) and a]
+    return buttons, interval
+
+
+def dispatch_page_action(
+    match: Any,
+    mode: str | None = None,
+    *,
+    ctx: ActionContext,
+) -> dict[str, Any]:
+    """Dispatch ANY recognized page (all 71 pages in ``pages.yaml``) to its exact PC action.
+
+    Accepts a ``PageMatch`` / ``ResolvedPageMatch``, ``PageSpec``, or string page name.
+    Strictly enforces ``SpendGuard`` on ``confirm_buy`` (never auto-confirming in fallback).
+    """
+    if isinstance(match, str):
+        page_name = match
+        page_text = ""
+        action_name = ""
+        action_args: tuple[Any, ...] = ()
+    else:
+        page_name = str(getattr(match, "name", "") or "empty")
+        page_text = str(getattr(match, "text", "") or "")
+        spec = getattr(match, "spec", None)
+        action_name = str(
+            getattr(match, "action", "") or (getattr(spec, "action", "") if spec is not None else "") or ""
+        )
+        raw_args = (
+            getattr(match, "args", None)
+            or (getattr(spec, "args", None) if spec is not None else None)
+            or ()
+        )
+        action_args = tuple(raw_args) if isinstance(raw_args, (list, tuple)) else (raw_args,)
+
+    norm_mode = _normalize_mode_name(
+        mode
+        or (getattr(ctx.task_scheduler, "current_task", None) if ctx.task_scheduler else None)
+        or _as_mapping(ctx.config).get("task", {}).get("mode", MODE_MP2),
+        MODE_MP2,
+    )
+
+    # Hard SpendGuard invariant: confirm_buy must NEVER reach generic press_button fallback
+    if page_name == "confirm_buy":
+        return _handle_confirm_buy_page(page_name, norm_mode, page_text, action_args, ctx)
+
+    handler = PAGE_ACTION_HANDLERS.get(page_name)
+    if handler is not None:
+        return handler(page_name, norm_mode, page_text, action_args, ctx)
+
+    # Safe default fallback for any custom YAML page with press_button / press_group
+    if action_name in ("press_button", "press_group") and action_args:
+        buttons, interval = _extract_press_args(action_args)
+        if buttons:
+            ctx.press_group(buttons, interval)
+            return {
+                "page": page_name,
+                "mode": norm_mode,
+                "action": f"fallback:{action_name}",
+                "handled": True,
+                "result": buttons,
+                "description": f"执行 YAML 默认按键动作 ({page_name}: {buttons})",
+            }
+
+    return {
+        "page": page_name,
+        "mode": norm_mode,
+        "action": "noop",
+        "handled": False,
+        "result": None,
+        "description": f"页面 {page_name} 无注册动作，跳过",
+    }
+
+
+__all__ = [
+    # Core constants & container
+    "ASPHALT_PROCESS_NAMES",
+    "DAILY_ENTRY_CODES",
+    "DEFAULT_XBOX_AUMID",
+    "DIVISION_DEMOTE",
+    "DIVISION_RIGHT_COUNT",
+    "DIVISION_UPGRADE",
+    "EPIC_ASPHALT_FOLDER_NAME",
+    "ERROR_RECOVERY_PAGES",
+    "EXTENDED_SETTLEMENT_PAGES",
+    "FEATURE_SELECTION_MODES",
+    "HOME_DISPATCH_PAGES",
+    "HOME_TABS",
+    "MP3_REFILL_SLOTS",
+    "PAGE_ACTION_HANDLERS",
+    "POSITION_SELECTION_MODES",
+    "REWARD_EXIT_PAGES",
+    "SETTLEMENT_PAGES",
+    "STEAM_ASPHALT9_APP_ID",
+    "ActionContext",
+    "AdCountdownTracker",
+    "CarChoice",
+    "ResourceDecision",
+    # Dispatchers
+    "dispatch_mode_entry",
+    "dispatch_page_action",
+    # Config & decision helpers
+    "gas_decision",
+    "get_black_screen_timeout",
+    "get_restart_wait_seconds",
+    "ticket_decision",
+    # Flows: enter_page
+    "_auto_claim",
+    "_enter_daily_events",
+    "_enter_series",
+    "auto_claim_daily",
+    "auto_claim_task",
+    "back_to_home",
+    "bonus_pack",
+    "enter_bonus_pack",
+    "enter_bounty_racing",
+    "enter_career",
+    "enter_career_1",
+    "enter_carhunt",
+    "enter_custom_event",
+    "enter_daily_claim",
+    "enter_daily_event",
+    "enter_drive_syndicate",
+    "enter_free_pack",
+    "enter_gauntlet",
+    "enter_gp_pack",
+    "enter_legend_carhunt",
+    "enter_mp1",
+    "enter_mp2",
+    "enter_mp3",
+    "enter_series",
+    "enter_showroom",
+    "enter_special_hunt",
+    "enter_sponsor_pack",
+    "enter_spotlight_event",
+    "enter_trick_gauntlet",
+    "enter_vip_pack",
+    "free_pack",
+    "gauntlet",
+    "prix_pack",
+    "reset_to_career",
+    "reset_to_page",
+    "select_special_event",
+    "series_key_groups",
+    "skip_claim",
+    "sponsor_pack",
+    "trick_gauntlet",
+    "verify_series",
+    "vip_pack",
+    # Flows: common_flows
+    "carhunt_page_action",
+    "check_black_screen_timeout",
+    "check_next_showroom_stage",
+    "enter_race",
+    "enter_showroom_race",
+    "get_custom_showroom_stage",
+    "handle_concurrent_error",
+    "handle_confirm_buy",
+    "handle_connect_error",
+    "handle_demoted",
+    "handle_disconnected",
+    "handle_empty_page",
+    "handle_game_home",
+    "handle_promoted",
+    "handle_settlement_or_next",
+    "handle_system_error",
+    "is_black_screen",
+    "leave_ad_page_or_restart",
+    "leave_ticket_page_if_needed",
+    "next_showroom_stage",
+    "nextbutton_page_action",
+    "pc_restart",
+    "play_next_stage",
+    "process_gas_page",
+    "process_reward_page",
+    "process_spotlight_page",
+    "process_ticket_page",
+    "restart_game",
+    "restart_if_black_screen_timeout",
+    "select_gauntlet_opponent",
+    "select_showroom_stage",
+    "select_special_hunt_stage",
+    "select_special_stage",
+    "select_spotlight_stage",
+    "validate_world_series",
+    "watch_ad_and_return",
+    # Flows: select_car
+    "choose_car",
+    "get_demoted_division",
+    "get_division",
+    "get_mp3_free_gas_indexes",
+    "get_race_config",
+    "get_upgrade_division",
+    "is_available_car",
+    "left_top_reset",
+    "move_to_garage_position",
+    "move_to_position_v2",
+    "other_series_reset",
+    "position_key_groups",
+    "select_car",
+    "select_mp1_car",
+    "split_features",
+    "world_series_reset",
+]

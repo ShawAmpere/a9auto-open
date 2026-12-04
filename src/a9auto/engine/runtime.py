@@ -18,9 +18,16 @@ from a9auto.domain.repository import TrackRepository
 from a9auto.domain.rules import MODE_MP2
 from a9auto.engine.actions import (
     ActionContext,
+    ERROR_RECOVERY_PAGES,
     SETTLEMENT_PAGES,
+    _enter_daily_events,
+    back_to_home,
+    dispatch_page_action,
     handle_confirm_buy,
     handle_settlement_or_next,
+    left_top_reset,
+    pc_restart,
+    reset_to_page,
 )
 from a9auto.engine.page_fsm import IncidentRecorder, PageFSM, PageRegistry
 from a9auto.engine.race_runner import RaceRunner, resolve_race_route
@@ -194,9 +201,19 @@ class AutomationRuntime:
         self._paused: bool = False
         self._focused: bool | None = None
         self._active_mode: str = self.config.task.mode
+        self._active_task: str = self.config.task.mode
         self._active_track: str = ""
         self._active_progress: int = -1
         self._active_page: str = "empty"
+        self._last_action: str = ""
+        self._last_action_desc: str = ""
+        self._last_page_action_ts: float = 0.0
+        self._black_screen_since: float | None = None
+        self._pre_race_track: dict[str, Any] | None = None
+        self._next_page_hint: str | None = None
+        self._flow_state: dict[str, Any] = {}
+        self._last_logged_key: tuple[str, str] | None = None
+        self._last_logged_ts: float = 0.0
         self._last_snapshot: Any = None
         self._last_capture_probe_ts: float = 0.0
         self.active_runner: RaceRunner | None = None
@@ -605,6 +622,9 @@ class AutomationRuntime:
         with self._lock:
             self.active_runner = None
             self._last_snapshot = None
+            self._black_screen_since = None
+            self._pre_race_track = None
+            self._next_page_hint = None
             self._state = STATE_STOPPED
 
         self._emit_log("INFO", "runtime_stopped", f"运行引擎已停止 (reason={reason})")
@@ -769,8 +789,13 @@ class AutomationRuntime:
             return snap
         return None
 
+    def _interruptible_sleep(self, seconds: float) -> None:
+        if seconds <= 0:
+            return
+        self._stop_event.wait(timeout=float(seconds))
+
     def _build_action_context(self) -> ActionContext:
-        return ActionContext(
+        ctx = ActionContext(
             backend=self.backend,
             ocr=self.ocr,
             page_fsm=self.page_fsm,
@@ -779,13 +804,150 @@ class AutomationRuntime:
             spend_guard=self.spend_guard,
             stats_store=self.stats_store,
             config=self.config.to_dict(),
+            sleep_fn=self._interruptible_sleep,
+            clock=self._clock,
             dry_run=self.config.runtime.dry_run,
+            track_repository=self.repository,
+            stop_event=self._stop_event,
+            state=self._flow_state,
         )
 
-    def _run_single_race(self, mode: str) -> RaceResult:
+        def _on_reset_to_page(target_page: str) -> bool:
+            self._emit_log("INFO", "nav_reset_page", f"菜单导航: 切换至标签页 {target_page}")
+            return reset_to_page(target_page, ctx)
+
+        def _on_back_to_home() -> bool:
+            self._emit_log("INFO", "nav_back_home", "菜单导航: 返回游戏主页栏")
+            return back_to_home(ctx)
+
+        def _on_enter_daily_event(page: Any, code: int, attempts: int = 0) -> bool:
+            self._emit_log(
+                "INFO",
+                "nav_enter_event",
+                f"活动轮播导航: 进入活动 code={code} (attempt={attempts})",
+            )
+            return _enter_daily_events(page, code, attempts, ctx=ctx)
+
+        def _on_left_top_reset() -> None:
+            self._emit_log("INFO", "garage_reset", "车库选车: 重置光标至左上角 (1, 1)")
+            left_top_reset(ctx, mode=self._active_mode)
+
+        def _on_restart_game(
+            *,
+            reason: str = "manual",
+            page_name: str | None = None,
+            wait_seconds: float | None = None,
+            reset_data: bool = False,
+        ) -> bool:
+            if self.config.runtime.dry_run:
+                self._emit_log(
+                    "INFO",
+                    "pc_restart_dry_run",
+                    f"[空跑模式] 跳过 PC 游戏重启 (reason={reason}, page={page_name or self._active_page})",
+                )
+                return False
+            self._emit_log(
+                "WARNING",
+                "pc_restart",
+                f"执行 PC 游戏重启 (reason={reason}, page={page_name or self._active_page})",
+            )
+            with self._lock:
+                self._pre_race_track = None
+                self._black_screen_since = None
+                self._next_page_hint = None
+                self._last_snapshot = None
+            # When invoked via restart_game(..., wait_seconds=...), restart_game already
+            # recorded stats_store.record_restart(); avoid double-counting inside pc_restart.
+            restart_ctx = (
+                ActionContext(
+                    backend=ctx.backend,
+                    ocr=ctx.ocr,
+                    page_fsm=ctx.page_fsm,
+                    frame_provider=ctx.frame_provider,
+                    task_scheduler=ctx.task_scheduler,
+                    spend_guard=ctx.spend_guard,
+                    stats_store=None if wait_seconds is not None else ctx.stats_store,
+                    config=ctx.config,
+                    sleep_fn=ctx.sleep_fn,
+                    clock=ctx.clock,
+                    dry_run=ctx.dry_run,
+                    stop_event=ctx.stop_event,
+                    state=ctx.state,
+                )
+                if wait_seconds is not None
+                else ctx
+            )
+            return pc_restart(restart_ctx, reset_data=reset_data, reason=reason)
+
+        def _on_enqueue_task(mode_name: str) -> str:
+            enqueue_fn = getattr(self.task_scheduler, "enqueue_task", None)
+            if callable(enqueue_fn):
+                enqueued = enqueue_fn(mode_name, now=self._clock())
+            else:
+                self.task_scheduler.current_task = mode_name
+                enqueued = mode_name
+            self._emit_log("INFO", "task_enqueued", f"任务入队: {enqueued}")
+            return str(enqueued)
+
+        def _on_run_race(
+            active_mode: str,
+            pre_recognized_track: dict[str, Any] | None = None,
+        ) -> RaceResult:
+            return self._run_single_race(
+                active_mode,
+                pre_recognized_track=pre_recognized_track,
+                sleep_fn=ctx.sleep_fn,
+            )
+
+        ctx.on_reset_to_page = _on_reset_to_page
+        ctx.on_back_to_home = _on_back_to_home
+        ctx.on_enter_daily_event = _on_enter_daily_event
+        ctx.on_left_top_reset = _on_left_top_reset
+        ctx.on_restart_game = _on_restart_game
+        ctx.on_enqueue_task = _on_enqueue_task
+        ctx.on_run_race = _on_run_race
+        return ctx
+
+    @staticmethod
+    def _resolve_mode_config(cfg_dict: Mapping[str, Any], mode: str, fallback_key: str) -> dict[str, Any]:
+        mode_map = {
+            "多人一": "mp1",
+            "多人二": "mp2",
+            "多人三": "mp3",
+            "寻车": "carhunt",
+            "传奇寻车": "carhunt",
+            "特殊寻车": "special_hunt",
+            "SHOWROOM": "showroom",
+            "聚光灯": "spotlight",
+            "生涯": "career",
+            "自定义": "custom",
+        }
+        sec_key = mode_map.get(mode, fallback_key)
+        raw = cfg_dict.get(sec_key)
+        if isinstance(raw, Mapping):
+            return dict(raw)
+        fallback = cfg_dict.get(fallback_key)
+        return dict(fallback) if isinstance(fallback, Mapping) else {}
+
+    def _run_single_race(
+        self,
+        mode: str,
+        *,
+        pre_recognized_track: dict[str, Any] | None = None,
+        sleep_fn: Callable[[float], None] | None = None,
+    ) -> RaceResult:
+        with self._lock:
+            cached_pre_track = (
+                dict(pre_recognized_track)
+                if pre_recognized_track
+                else (dict(self._pre_race_track) if self._pre_race_track else None)
+            )
+            self._pre_race_track = None
+            self._flow_state.pop("pre_race_track", None)
+
         snap = self._get_current_snapshot()
         ocr_track_info = None
-        if snap is not None and hasattr(self.ocr, "get_track"):
+        if cached_pre_track is None and snap is not None and hasattr(self.ocr, "get_track"):
             try:
                 ocr_track_info = self.ocr.get_track(
                     snap,
@@ -803,11 +965,19 @@ class AutomationRuntime:
             except Exception:
                 logger.debug("Track OCR skipped/failed", exc_info=True)
 
+        cfg_dict = self.config.to_dict()
+        mode_cfg = self._resolve_mode_config(cfg_dict, mode, self.config.task.mode)
+        sr_feature = self._flow_state.get("showroom_feature")
+        sr_stage = self._flow_state.get("showroom_current_stage")
+
         actions, track_cn, route_key, route_source, unsupported = resolve_race_route(
             mode,
             repository=self.repository,
             ocr_track_info=ocr_track_info,
-            mode_config=self.config.to_dict().get(self.config.task.mode, {}),
+            pre_recognized_track=cached_pre_track,
+            mode_config=mode_cfg,
+            showroom_feature=sr_feature,
+            showroom_stage=sr_stage,
             force_improve=(
                 mode == MODE_MP2 and bool(self.config.mp2.slipstream_mode)
             ),
@@ -829,10 +999,20 @@ class AutomationRuntime:
             ),
             exit_check_after_s=float(self.config.race.progress_stall_exit_s),
             hard_timeout_s=float(self.config.race.max_race_duration_s),
+            showroom_feature=str(sr_feature or ""),
+            showroom_stage=int(sr_stage) if sr_stage is not None else None,
         )
         with self._lock:
             self._active_track = track_cn or route_key
             self._active_progress = 0
+
+        self._emit_log(
+            "INFO",
+            "race_started",
+            f"开始比赛 ({mode}): 赛道={track_cn or route_key or '未知'} "
+            f"(路线={route_source or 'default'}, 动作数={len(actions)}, 预识别={'是' if cached_pre_track else '否'})",
+        )
+        self._emit_status_event("race_started")
 
         def _on_progress(upd: Any) -> None:
             with self._lock:
@@ -853,9 +1033,12 @@ class AutomationRuntime:
             stats_store=self.stats_store,
             on_incident=_on_incident,
             on_progress=_on_progress,
+            clock=self._clock,
+            sleep_fn=sleep_fn if sleep_fn is not None else self._interruptible_sleep,
             stop_event=self._stop_event,
             route_source=route_source,
             unsupported_track=unsupported,
+            pre_recognized_track=cached_pre_track,
         )
         with self._lock:
             self.active_runner = runner
@@ -863,10 +1046,134 @@ class AutomationRuntime:
             result = runner.run()
             if result.counted:
                 self.task_scheduler.record_race(self._clock())
+            self._emit_log(
+                "INFO",
+                "race_finished",
+                f"比赛结束 ({mode}): 赛道={result.track_name_cn or result.track_key} "
+                f"进度={result.max_progress}% 排名={result.rank or '-'} 原因={result.exit_reason} 计次={result.counted}",
+            )
+            self._emit_status_event("race_finished")
             return result
         finally:
             with self._lock:
                 self.active_runner = None
+
+    def _identify_current_page(self, snap: Any, cfg_dict: dict[str, Any], mode: str) -> Any:
+        try:
+            return self.page_fsm.identify(
+                snapshot=snap,
+                config=cfg_dict,
+                current_task=mode,
+                next_page_hint=self._next_page_hint,
+            )
+        except TypeError:
+            return self.page_fsm.identify(snapshot=snap)
+
+    def _log_page_dispatch(
+        self,
+        page_name: str,
+        action_name: str,
+        description: str,
+        *,
+        mode: str,
+        now: float,
+    ) -> None:
+        # Throttle identical idle/waiting logs (empty/loading) while logging every transition
+        key = (page_name, action_name)
+        is_idle_poll = page_name in ("empty", "scene_loading", "loading_game", "legendary_hunt_loading")
+        if is_idle_poll and self._last_logged_key == key and (now - self._last_logged_ts) < 5.0:
+            return
+        self._last_logged_key = key
+        self._last_logged_ts = now
+        level = "WARNING" if page_name in ("confirm_buy", *ERROR_RECOVERY_PAGES) else "INFO"
+        self._emit_log(
+            level,
+            f"page_{page_name}",
+            f"[{mode}] 页面={page_name} -> {description}",
+            data={"page": page_name, "mode": mode, "action": action_name},
+        )
+
+    def _step_once(self, ctx: ActionContext) -> dict[str, Any] | None:
+        """Execute a single capture -> PageFSM -> dispatch_page_action tick."""
+        now = self._clock()
+        cfg_dict = self.config.to_dict()
+        ctx.config = cfg_dict
+        ctx.dry_run = bool(self.config.runtime.dry_run)
+        ctx.backend = self.backend
+        ctx.spend_guard = self.spend_guard
+
+        mode = self.task_scheduler.dispatch(now)
+        with self._lock:
+            self._active_mode = mode
+            self._active_task = mode
+
+        if hasattr(self.page_fsm, "current_task"):
+            self.page_fsm.current_task = mode
+        if hasattr(self.page_fsm, "config"):
+            self.page_fsm.config = cfg_dict
+
+        snap = self._get_current_snapshot()
+        ctx.frame_provider = self.frame_provider
+        if snap is None:
+            return None
+
+        try:
+            match = self._identify_current_page(snap, cfg_dict, mode)
+        except Exception as exc:
+            self._emit_log("WARNING", "ocr_error", f"页面识别异常: {exc}")
+            return None
+
+        page_name = str(getattr(match, "name", "empty") or "empty")
+        next_pages = getattr(match, "next_page", None)
+        if not next_pages:
+            spec = getattr(match, "spec", None)
+            next_pages = getattr(spec, "next_page", ()) if spec is not None else ()
+        next_hint = next_pages[0] if isinstance(next_pages, (list, tuple)) and next_pages else None
+
+        with self._lock:
+            prev_page = self._active_page
+            self._active_page = page_name
+            self._next_page_hint = next_hint
+            if page_name != "empty":
+                self._black_screen_since = None
+                self._flow_state["black_screen_started_at"] = None
+            else:
+                self._flow_state["black_screen_started_at"] = self._black_screen_since
+            if page_name not in ERROR_RECOVERY_PAGES:
+                self._flow_state["connect_error_count"] = 0
+                self._flow_state["disconnect_error_count"] = 0
+
+        try:
+            outcome = dispatch_page_action(match, mode, ctx=ctx)
+        except Exception as exc:
+            logger.exception("Page action dispatch failed for %s", page_name)
+            self._emit_log("WARNING", "dispatch_error", f"页面动作执行异常 ({page_name}): {exc}")
+            return None
+
+        action_ts = self._clock()
+        action_name = str(outcome.get("action") or page_name)
+        desc = str(outcome.get("description") or f"处理页面 {page_name}")
+
+        with self._lock:
+            self._last_page_action_ts = action_ts
+            self._last_action = action_name
+            self._last_action_desc = desc
+            if page_name == "empty":
+                self._black_screen_since = self._flow_state.get("black_screen_started_at")
+            if page_name == "loading_race":
+                rec_track = outcome.get("track") or self._flow_state.get("pre_race_track")
+                if isinstance(rec_track, Mapping) and (
+                    rec_track.get("tracken") or rec_track.get("trackcn")
+                ):
+                    self._pre_race_track = dict(rec_track)
+                    self._active_track = str(
+                        rec_track.get("trackcn") or rec_track.get("tracken") or ""
+                    )
+
+        self._log_page_dispatch(page_name, action_name, desc, mode=mode, now=action_ts)
+        if page_name != prev_page:
+            self._emit_status_event("page_changed")
+        return outcome
 
     def _worker_loop(self) -> None:
         ctx = self._build_action_context()
@@ -884,33 +1191,7 @@ class AutomationRuntime:
                 self._stop_event.wait(timeout=self._loop_interval_s)
                 continue
 
-            mode = self.task_scheduler.dispatch(self._clock())
-            with self._lock:
-                self._active_mode = mode
-
-            snap = self._get_current_snapshot()
-            ctx.frame_provider = self.frame_provider
-            if snap is None:
-                self._stop_event.wait(timeout=self._loop_interval_s)
-                continue
-
-            try:
-                match = self.page_fsm.identify(snapshot=snap)
-            except Exception as exc:
-                self._emit_log("WARNING", "ocr_error", f"页面识别异常: {exc}")
-                self._stop_event.wait(timeout=self._loop_interval_s)
-                continue
-
-            with self._lock:
-                self._active_page = match.name
-
-            if match.name == "confirm_buy":
-                handle_confirm_buy(ctx=ctx, reason="confirm_buy_page")
-            elif match.name == "racing":
-                self._run_single_race(mode)
-            elif match.name in SETTLEMENT_PAGES:
-                handle_settlement_or_next(match.name, ctx=ctx)
-
+            self._step_once(ctx)
             self._stop_event.wait(timeout=self._loop_interval_s)
 
     # ------------------------------------------------------------------
@@ -924,9 +1205,13 @@ class AutomationRuntime:
             started_at = self._started_at
             focused = self._focused
             mode = self._active_mode
+            task = self._active_task
             track = self._active_track
             progress = self._active_progress
             page = self._active_page
+            last_action = self._last_action
+            last_action_desc = self._last_action_desc
+            last_action_ts = self._last_page_action_ts
 
         if self._focus_guard is not None:
             focused = self._focus_guard.is_focused
@@ -953,9 +1238,14 @@ class AutomationRuntime:
             "state": state,
             "dry_run": bool(self.config.runtime.dry_run),
             "mode": mode,
+            "task": task,
             "track": track,
             "progress": progress,
             "page": page,
+            "current_page": page,
+            "last_action": last_action,
+            "last_action_desc": last_action_desc,
+            "last_action_ts": last_action_ts,
             "focused": focused,
             "window_found": window_found,
             "window_title": window_title,

@@ -83,7 +83,70 @@ _MODE_ALIASES: dict[str, str] = {
     "bounty_racing_zh": "赏金竞速",
     "spotlight": "聚光灯",
     "spotlight_zh": "聚光灯",
+    "custom": "自定义",
+    "custom_event": "自定义",
+    "custom_event_zh": "自定义",
 }
+
+_DIVISIONS_ZH: dict[str, str] = {
+    "BRONZE": "青铜",
+    "SILVER": "白银",
+    "GOLD": "黄金",
+    "PLATINUM": "铂金",
+    "CHAMPION": "冠军",
+    "LEGEND": "传奇",
+    "青铜": "青铜",
+    "白银": "白银",
+    "黄金": "黄金",
+    "铂金": "铂金",
+    "冠军": "冠军",
+    "传奇": "传奇",
+}
+
+SHOWROOM_FEATURE_CAR_MAPPING: dict[str, str] = {
+    "ASTON": "Aston Martin V12",
+    "BMW": "BMW i8",
+    "VOLKS": "Volkswagen W12",
+    "FKP": "Sian FKP 37",
+    "DEZ": "Renault Dezir",
+    "Tre": "Renault TreZor",
+    "CIV": "Honda Civic Type-R",
+    "PROJECT": "Infiniti Project Black",
+    "SAL": "SALEEN S1",
+    "RS": "Renault RS.01",
+    "EM": "LOTUS EMIRA",
+    "MONZA": "Ferrari Monza SP1",
+    "EP9": "EP9",
+    "NAGA": "BOLWELL MK X NAGARI500",
+    "CON": "Lamborghini Miura Concept",
+}
+
+
+def _extract_config_feature(
+    config: Any,
+    section_en: str,
+    section_zh: str,
+    key_en: str = "page_feature",
+    key_zh: str = "feature",
+) -> str:
+    """Resolve a page feature string from either a typed AppConfig or legacy dict."""
+    if config is None:
+        return ""
+    if isinstance(config, Mapping):
+        sec = config.get(section_en) or config.get(section_zh)
+        if isinstance(sec, Mapping):
+            val = sec.get(key_en)
+            if val is None or val == "":
+                val = sec.get(key_zh)
+            return str(val or "").strip()
+        return ""
+    sec_obj = getattr(config, section_en, None)
+    if sec_obj is not None:
+        val = getattr(sec_obj, key_en, None)
+        if val is None or val == "":
+            val = getattr(sec_obj, key_zh, None)
+        return str(val or "").strip()
+    return ""
 
 
 def _normalize_mode(mode: str | None) -> str | None:
@@ -133,6 +196,93 @@ def extract_white_text(
 
     gray = _to_grayscale_array(image, color_order=color_order)
     return np.where(gray > int(threshold), 255, 0).astype(np.uint8)
+
+
+def convert_red2white(
+    image: Any,
+    red_threshold: int = 200,
+    *,
+    color_order: str = "BGR",
+) -> Any:
+    """Convert strong-red pixels (`R > red_threshold`) to white `(255,255,255)` and others to black."""
+    import numpy as np
+
+    arr = np.asarray(image, dtype=np.uint8)
+    if arr.ndim == 2:
+        mask = arr > int(red_threshold)
+        return np.where(mask, 255, 0).astype(np.uint8)
+    red_channel = arr[:, :, 2] if color_order == "BGR" else arr[:, :, 0]
+    mask = red_channel > int(red_threshold)
+    out = np.zeros_like(arr[:, :, :3], dtype=np.uint8)
+    out[mask] = 255
+    return out
+
+
+def sample_rgb_1080p(snapshot: FrameSnapshot, x: int, y: int) -> tuple[int, int, int]:
+    """Sample a single `(R, G, B)` pixel at 1920x1080 reference coordinates."""
+    import numpy as np
+
+    img = snapshot.image
+    h, w = img.shape[:2]
+    if w <= 0 or h <= 0:
+        return (0, 0, 0)
+    sx = min(w - 1, max(0, int(round(x * w / 1920.0))))
+    sy = min(h - 1, max(0, int(round(y * h / 1080.0))))
+    px = img[sy, sx]
+    if isinstance(px, (int, float, np.integer, np.floating)):
+        v = int(px)
+        return (v, v, v)
+    if snapshot.color_order == "BGR":
+        return (int(px[2]), int(px[1]), int(px[0]))
+    return (int(px[0]), int(px[1]), int(px[2]))
+
+
+def is_black_screen(
+    snapshot: FrameSnapshot | Any,
+    *,
+    threshold: int = 30,
+    ratio: float = 0.98,
+    crop_margin: float = 0.08,
+    sample_size: tuple[int, int] = (80, 45),
+) -> bool:
+    """Return True if >= `ratio` (default 98%) of central sampled pixels have luminance <= `threshold` (30).
+
+    Mirrors A9Auto `is_black_screen` (`crop(0.08..0.92)` -> `resize(80,45)` -> `L` -> `hist[:31] >= 0.98`).
+    """
+    import numpy as np
+
+    if snapshot is None:
+        return False
+    if hasattr(snapshot, "image"):
+        img = snapshot.image
+        color_order = getattr(snapshot, "color_order", "BGR")
+    else:
+        img = np.asarray(snapshot)
+        color_order = "BGR"
+
+    if img.size == 0:
+        return True
+    h, w = img.shape[:2]
+    x1 = int(w * crop_margin)
+    y1 = int(h * crop_margin)
+    x2 = int(w * (1.0 - crop_margin))
+    y2 = int(h * (1.0 - crop_margin))
+    roi = img[y1:y2, x1:x2] if (x2 > x1 and y2 > y1) else img
+    gray = _to_grayscale_array(roi, color_order=color_order)
+    sw, sh = int(sample_size[0]), int(sample_size[1])
+    if gray.shape[1] != sw or gray.shape[0] != sh:
+        try:
+            import cv2
+
+            gray = cv2.resize(gray, (sw, sh), interpolation=cv2.INTER_AREA)
+        except ImportError:
+            ys = np.linspace(0, max(0, gray.shape[0] - 1), sh).astype(int)
+            xs = np.linspace(0, max(0, gray.shape[1] - 1), sw).astype(int)
+            gray = gray[np.ix_(ys, xs)]
+    if gray.size == 0:
+        return True
+    dark_fraction = float(np.count_nonzero(gray <= int(threshold))) / float(gray.size)
+    return dark_fraction >= float(ratio)
 
 
 def edge_density(image: Any, *, color_order: str = "BGR") -> float:
@@ -280,6 +430,7 @@ class OcrEngine:
         models_dir: Path | str | None = None,
         recognizer: Callable[..., Any] | None = None,
         frame_provider: FrameProvider | Callable[[], FrameSnapshot | None] | None = None,
+        config: Any = None,
         white_threshold: int = DEFAULT_WHITE_THRESHOLD,
         edge_threshold: float = DEFAULT_EDGE_THRESHOLD,
         stop_event: threading.Event | None = None,
@@ -289,6 +440,7 @@ class OcrEngine:
         self.models_dir = Path(models_dir) if models_dir is not None else None
         self._recognizer = recognizer
         self.frame_provider = frame_provider
+        self.config = config
         self.white_threshold = int(white_threshold)
         self.edge_threshold = float(edge_threshold)
         self.stop_event = stop_event
@@ -445,6 +597,23 @@ class OcrEngine:
     def make_white_transparent(image: Any, threshold: int = DEFAULT_WHITE_THRESHOLD) -> Any:
         """Extract white text pixels (`gray > threshold` -> 255 else 0)."""
         return extract_white_text(image, threshold=threshold)
+
+    @staticmethod
+    def is_white_enough(pixel: Any, threshold: int = 245) -> bool:
+        """Return True if pixel value (scalar or RGB tuple) is strictly above `threshold`."""
+        if isinstance(pixel, (tuple, list)):
+            return all(int(value) > int(threshold) for value in pixel[:3])
+        return int(pixel) > int(threshold)
+
+    @staticmethod
+    def convert_red2white(
+        image: Any,
+        red_threshold: int = 200,
+        *,
+        color_order: str = "BGR",
+    ) -> Any:
+        """Convert strong-red text pixels to white on a black background."""
+        return convert_red2white(image, red_threshold=red_threshold, color_order=color_order)
 
     def _record_observation(
         self,
@@ -817,31 +986,46 @@ class OcrEngine:
                 else:
                     text1 = _read_crop(fallback[0], multi=False, white=p_white, tag=f"track:{norm_mode}:fb1")
                 text2 = _read_crop(fallback[1], multi=False, white=p_white, tag=f"track:{norm_mode}:fb2")
-                return self.detect_track(_normalize_text(text1.strip() + text2.strip()), tracks=tracks)
+                matched = self.detect_track(_normalize_text(text1.strip() + text2.strip()), tracks=tracks)
+                if matched is not None:
+                    return matched
+
+            secondary = entry.get("secondary_crop")
+            if secondary:
+                sec_text = _read_crop(secondary, multi=False, white=p_white, tag=f"track:{norm_mode}:secondary")
+                matched = self.detect_track(_normalize_text(sec_text), tracks=tracks)
+                if matched is not None:
+                    return matched
             return None
 
         # Built-in fallback if ocr.yaml was not loaded
-        if norm_mode in ("多人一", "多人二"):
+        if norm_mode in ("多人一", "多人二", "多人三"):
             return self.detect_track(
                 _normalize_text(_read_crop((1476, 85, 1884, 266), multi=True)),
                 tracks=tracks,
             )
         if norm_mode == "擂台":
             return self.detect_track(_read_crop((205, 150, 600, 190)), tracks=tracks)
-        if norm_mode == "寻车":
+        if norm_mode in ("寻车", "自定义"):
             hit = self.detect_track(_read_crop((420, 1025, 800, 1070), white=True), tracks=tracks)
             if hit:
                 return hit
             t1 = _read_crop((420, 995, 700, 1030), white=True)
             t2 = _read_crop((420, 1030, 700, 1065), white=True)
-            return self.detect_track(_normalize_text(t1 + t2), tracks=tracks)
-        if norm_mode == "特殊寻车":
+            hit = self.detect_track(_normalize_text(t1 + t2), tracks=tracks)
+            if hit or norm_mode == "寻车":
+                return hit
+            return self.detect_track(_read_crop((85, 85, 700, 165), white=True), tracks=tracks)
+        if norm_mode in ("特殊寻车", "SHOWROOM"):
             t1 = _read_crop((85, 85, 700, 165), white=True)
             hit = self.detect_track(t1, tracks=tracks)
             if hit:
                 return hit
             t2 = _read_crop((85, 165, 700, 245), white=True)
-            return self.detect_track(_normalize_text(t1.strip() + t2.strip()), tracks=tracks)
+            hit = self.detect_track(_normalize_text(t1.strip() + t2.strip()), tracks=tracks)
+            if hit or norm_mode == "特殊寻车":
+                return hit
+            return self.detect_track(_read_crop((420, 1025, 800, 1070), white=True), tracks=tracks)
         if norm_mode == "生涯":
             hit = self.detect_track(_read_crop((30, 275, 700, 375), white=True), tracks=tracks)
             if hit:
@@ -885,7 +1069,7 @@ class OcrEngine:
         return "".join(ch for ch in text if ch.isalnum())
 
     def get_pos(self, snapshot: FrameSnapshot | None = None) -> int:
-        """Read current race position (e.g. `1/8` -> `1`, or `-1` if unrecognized)."""
+        """Read current race position (e.g. `1/8` -> `1`, or `-1` if unrecognized or > 8)."""
         extra = (self.raw_config.get("extra_crops") or {}).get("pos") or {}
         crop = extra.get("crop", (220, 50, 420, 100))
         pattern = str(extra.get("regex", r"(\d)/\d"))
@@ -897,7 +1081,44 @@ class OcrEngine:
             record_name="pos",
         )
         matches = re.findall(pattern, text)
-        return int(matches[0]) if matches else -1
+        if not matches:
+            return -1
+        pos = int(matches[0])
+        return pos if 1 <= pos <= 8 else -1
+
+    def has_play_v2(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        retries: int = 2,
+        retry_delay: float = 0.1,
+    ) -> tuple[bool, str]:
+        """Return `(is_play, recognized_text)` for the PLAY / 开始 button."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("play_button") or {}
+        crop = extra.get("crop", (1600, 900, 1800, 950))
+        pos_tokens = tuple(str(t).upper() for t in extra.get("positive_tokens", ("PLAY", "开始")))
+        neg_tokens = tuple(str(t).upper() for t in extra.get("negative_tokens", ("SKIP", "BLUE", "跳过", "图纸")))
+
+        attempts = 1 if snapshot is not None else max(1, int(retries))
+        last_text = ""
+        for attempt in range(attempts):
+            raw = self.read_region(
+                snapshot=snapshot,
+                crop=crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name="play_button",
+            )
+            last_text = raw
+            text = raw.upper()
+            if any(tok in text for tok in neg_tokens):
+                return False, raw
+            if any(tok in text for tok in pos_tokens) or ("PL" in text and "AY" in text):
+                return True, raw
+            if attempt + 1 < attempts and retry_delay > 0:
+                time.sleep(retry_delay)
+        return False, last_text
 
     def has_play(
         self,
@@ -907,27 +1128,8 @@ class OcrEngine:
         retry_delay: float = 0.1,
     ) -> bool:
         """Check whether the PLAY / 开始 button is active (excluding SKIP/BLUE/跳过/图纸)."""
-        extra = (self.raw_config.get("extra_crops") or {}).get("play_button") or {}
-        crop = extra.get("crop", (1600, 900, 1800, 950))
-        pos_tokens = tuple(str(t).upper() for t in extra.get("positive_tokens", ("PLAY", "开始")))
-        neg_tokens = tuple(str(t).upper() for t in extra.get("negative_tokens", ("SKIP", "BLUE", "跳过", "图纸")))
-
-        attempts = 1 if snapshot is not None else max(1, int(retries))
-        for attempt in range(attempts):
-            text = self.read_region(
-                snapshot=snapshot,
-                crop=crop,
-                single_line=True,
-                replace_newlines=True,
-                record_name="play_button",
-            ).upper()
-            if any(tok in text for tok in neg_tokens):
-                return False
-            if any(tok in text for tok in pos_tokens) or ("PL" in text and "AY" in text):
-                return True
-            if attempt + 1 < attempts and retry_delay > 0:
-                time.sleep(retry_delay)
-        return False
+        ok, _ = self.has_play_v2(snapshot=snapshot, retries=retries, retry_delay=retry_delay)
+        return ok
 
     def has_next(self, snapshot: FrameSnapshot | None = None) -> bool:
         cfg = self.raw_config.get("next") or {}
@@ -960,7 +1162,6 @@ class OcrEngine:
     def has_daily_claim(self, snapshot: FrameSnapshot | None = None) -> bool:
         extra = (self.raw_config.get("extra_crops") or {}).get("daily_claim") or {}
         crop = extra.get("crop", (1500, 720, 1750, 800))
-        tokens = extra.get("tokens", ("领取", "CLAIM"))
         text = self.read_region(
             snapshot=snapshot,
             crop=crop,
@@ -969,7 +1170,9 @@ class OcrEngine:
             replace_newlines=True,
             record_name="daily_claim",
         )
-        return any(tok in text for tok in tokens)
+        if "领取" in text or "CLAIM" in text.upper():
+            return True
+        return len(re.findall(r"C|L|A|I|M", text.upper())) >= 2
 
     def get_refill_time(
         self,
@@ -993,3 +1196,720 @@ class OcrEngine:
                 total += int(m.group(1)) * mult
                 found = True
         return total if found else -1
+
+    # ---- Fuel / gas & ticket detection ----
+
+    def get_gas_state(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        text: str = "",
+    ) -> int:
+        """Return `1` if the selected car has fuel available, `0` otherwise."""
+        snap = self._acquire_snapshot(snapshot)
+        extra = self.raw_config.get("extra_crops") or {}
+
+        play_text = text
+        if not play_text:
+            play_crop = (extra.get("play_button") or {}).get("crop", (1600, 900, 1800, 950))
+            play_text = self.read_region(
+                snapshot=snap,
+                crop=play_crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name="gas_play",
+            )
+        play_upper = play_text.upper()
+        if "PLAY" in play_upper or "开始" in play_text:
+            return 1
+        if re.search(
+            r"BRONZE|SILVER|GOLD|PLATINUM|SKIP|BLUE|KEY|青铜|白银|黄金|铂金|跳过|钥匙|图纸",
+            play_upper,
+        ):
+            return 0
+
+        gas_crop = (extra.get("gas_slot") or {}).get("crop", (720, 915, 900, 970))
+        gas_text = self.read_region(
+            snapshot=snap,
+            crop=gas_crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="gas_slot",
+        ).replace(" ", "")
+
+        if "CON" in gas_text.upper() or "不消耗" in gas_text:
+            return 1
+        if "-" in gas_text or not gas_text:
+            return 0
+
+        frac = re.search(r"(\d+)/(\d+)", gas_text)
+        if frac:
+            refill_crop = (extra.get("gas_refilling") or {}).get("crop", (700, 860, 1060, 900))
+            refill_text = self.read_region(
+                snapshot=snap,
+                crop=refill_crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name="gas_refilling",
+            ).upper()
+            if "REFILLING" in refill_text or "补充" in refill_text:
+                return 0
+            btn_crop = (extra.get("gas_action_button") or {}).get("crop", (1550, 860, 1750, 980))
+            btn_text = self.read_region(
+                snapshot=snap,
+                crop=btn_crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name="gas_action_button",
+            ).upper()
+            if any(tok in btn_text for tok in ("SKIP", "BLUE", "KEY", "图纸", "钥匙", "跳过")):
+                return 0
+            return 1 if int(frac.group(1)) > 0 else 0
+
+        digits = re.findall(r"\d+", gas_text)
+        if digits:
+            return 1 if int(digits[0]) > 0 else 0
+        return 0
+
+    def has_gas(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        text: str = "",
+    ) -> bool:
+        """Boolean wrapper over `get_gas_state` (`True` if fuel is available)."""
+        return bool(self.get_gas_state(snapshot=snapshot, text=text))
+
+    is_car_available = has_gas
+
+    def get_left(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read remaining `N/...` counter at `(1397, 741, 1781, 775)` (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("left_generic") or {}
+        crop = extra.get("crop", (1397, 741, 1781, 775))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="left_generic",
+        )
+        matches = re.findall(r"(\d+)/", text)
+        return int(matches[0]) if matches else 0
+
+    def get_showroom_ticket(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read remaining Showroom tickets `N/...` at `(1665, 243, 1818, 285)` (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("showroom_ticket") or {}
+        crop = extra.get("crop", (1665, 243, 1818, 285))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="showroom_ticket",
+        )
+        matches = re.findall(r"(\d+)/", text)
+        return int(matches[0]) if matches else 0
+
+    def get_left_ticket(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        retries: int = 1,
+        retry_delay: float = 0.1,
+    ) -> int:
+        """Read remaining free/ad ticket refills `N/10` at `(1100, 650, 1280, 677)` (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("left_ticket") or {}
+        crop = extra.get("crop", (1100, 650, 1280, 677))
+        attempts = 1 if snapshot is not None else max(1, int(retries))
+        text = ""
+        for attempt in range(attempts):
+            text = self.read_region(
+                snapshot=snapshot,
+                crop=crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name="left_ticket",
+            )
+            if "/10" in text:
+                break
+            if attempt + 1 < attempts and retry_delay > 0:
+                time.sleep(retry_delay)
+        matches = re.findall(r"(\d+)/", text)
+        return int(matches[0]) if matches else 0
+
+    left_ticket = get_left_ticket
+
+    def get_current_ticket(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        page_name: str = "tickets",
+        retries: int = 1,
+        retry_delay: float = 0.1,
+    ) -> int:
+        """Read current ticket count `N/10` on `tickets` or `car_info` page (or `0`)."""
+        extras = self.raw_config.get("extra_crops") or {}
+        if page_name == "tickets":
+            crop = (extras.get("current_ticket_tickets") or {}).get("crop", (820, 354, 1149, 412))
+        else:
+            crop = (extras.get("current_ticket_car_info") or {}).get("crop", (1609, 243, 1803, 281))
+        attempts = 1 if snapshot is not None else max(1, int(retries))
+        text = ""
+        for attempt in range(attempts):
+            text = self.read_region(
+                snapshot=snapshot,
+                crop=crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name=f"current_ticket:{page_name}",
+            )
+            if "/10" in text:
+                break
+            if attempt + 1 < attempts and retry_delay > 0:
+                time.sleep(retry_delay)
+        matches = re.findall(r"(\d+)/", text)
+        return int(matches[0]) if matches else 0
+
+    def get_left_gas(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        retries: int = 1,
+        retry_delay: float = 0.1,
+    ) -> int:
+        """Read remaining gas refill count `0..10` across both refill dialog crops."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("left_gas") or {}
+        crops = extra.get("crops") or ((879, 787, 1148, 818), (1129, 630, 1310, 660))
+        attempts = 1 if snapshot is not None else max(1, int(retries))
+        for crop in crops:
+            for attempt in range(attempts):
+                text = self.read_region(
+                    snapshot=snapshot,
+                    crop=crop,
+                    single_line=True,
+                    grayscale=True,
+                    replace_newlines=True,
+                    record_name="left_gas",
+                )
+                matches = re.findall(r"(\d+)/", text)
+                if matches:
+                    raw = matches[0]
+                    val = int(raw)
+                    if val > 100:
+                        last2 = int(raw[-2:])
+                        if last2 == 10:
+                            return 10
+                    elif 10 < val < 100:
+                        return int(raw[:1])
+                    elif 0 < val <= 10:
+                        return val
+                    return 0
+                if attempt + 1 < attempts and retry_delay > 0:
+                    time.sleep(retry_delay)
+        return 0
+
+    left_gas = get_left_gas
+
+    def ad_countdown(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read remaining ad countdown seconds at `(24, 1015, 65, 1051)` (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("ad_countdown") or {}
+        crop = extra.get("crop", (24, 1015, 65, 1051))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="ad_countdown",
+        )
+        matches = re.findall(r"\d+", text)
+        return int(matches[0]) if matches else 0
+
+    # ---- Division, stats, rewards, packs, events ----
+
+    def get_division(self, snapshot: FrameSnapshot | None = None) -> str:
+        """Read multiplayer league/division (`青铜`/`白银`/`黄金`/`铂金`/`冠军`/`传奇`, or `''`)."""
+        import numpy as np
+
+        snap = self._acquire_snapshot(snapshot)
+        extra = (self.raw_config.get("extra_crops") or {}).get("division") or {}
+        crop = tuple(int(v) for v in extra.get("crop", (735, 535, 1185, 655)))
+        bright_thresh = int(extra.get("bright_threshold", 150))
+        pattern = str(
+            extra.get("regex", r"BRONZE|SILVER|GOLD|PLATINUM|CHAMPION|LEGEND|青铜|白银|黄金|铂金|冠军|传奇")
+        )
+
+        roi = snap.crop_1080p(crop)
+        if roi.size > 0 and roi.ndim == 3 and roi.shape[2] >= 3:
+            mask = (
+                (roi[:, :, 0] > bright_thresh)
+                & (roi[:, :, 1] > bright_thresh)
+                & (roi[:, :, 2] > bright_thresh)
+            )
+            binary = np.where(mask, 255, 0).astype(np.uint8)
+            recognizer = self._ensure_recognizer()
+            raw_out = self._invoke_recognizer(recognizer, binary, use_det=False)
+            text = _extract_texts_from_recognizer_output(raw_out).replace("\n", " ")
+            hits = re.findall(pattern, text.upper())
+            if hits:
+                self._record_observation("division", crop, text, True, snap.frame_id)
+                return _DIVISIONS_ZH.get(hits[0], hits[0])
+
+        text = self.read_region(
+            snapshot=snap,
+            crop=crop,
+            single_line=True,
+            replace_newlines=True,
+            record_name="division",
+        )
+        hits = re.findall(pattern, text.upper())
+        if hits:
+            return _DIVISIONS_ZH.get(hits[0], hits[0])
+        return ""
+
+    def get_pack_name(self, snapshot: FrameSnapshot | None = None) -> str:
+        """Read card pack header at `(79, 90, 440, 183)` if it contains `'包'`, else `''`."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("pack_name") or {}
+        crop = extra.get("crop", (79, 90, 440, 183))
+        req = str(extra.get("require_token", "包"))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="pack_name",
+        )
+        return text if (not req or req in text) else ""
+
+    def get_rating(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read MP1 league rating on the World Series screen (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("rating") or {}
+        crop = extra.get("crop", (385, 555, 630, 610))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="rating",
+        ).replace(",", "").replace(".", "")
+        matches = re.findall(r"\d+", text)
+        return int(matches[0]) if matches else 0
+
+    def get_racescore_rating(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read 4-digit post-race MP1 rating on the race score screen (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("racescore_rating") or {}
+        crop = extra.get("crop", (400, 782, 760, 825))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            replace_newlines=True,
+            record_name="racescore_rating",
+        ).replace("4,", "1").replace(",", "")
+        matches = re.findall(r"\d{4}", text)
+        return int(matches[0]) if matches else 0
+
+    def get_reward_multiple(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read ad-bonus reward multiplier `X3`..`X20` (default `1`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("reward_multiple") or {}
+        crop = extra.get("crop", (768, 756, 1013, 869))
+        max_val = int(extra.get("max_value", 20))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="reward_multiple",
+        ).upper().replace("X ", "X")
+        matches = re.findall(r"X(\d+)", text)
+        if not matches:
+            return 1
+        val = int(matches[0])
+        return val if 0 < val <= max_val else 1
+
+    def get_single_credit(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read single-race earned credits on reward screen (or `0`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("single_credit") or {}
+        crop = extra.get("crop", (146, 780, 413, 830))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="single_credit",
+        ).replace(",", "")
+        matches = re.findall(r"\d+", text)
+        return int(matches[0]) if matches else 0
+
+    def get_currency(self, snapshot: FrameSnapshot | None = None) -> tuple[int, int]:
+        """Read top-bar `(credits, tokens)` pair at `(1250, 0, 1550, 50)` (or `(0, 0)`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("currency") or {}
+        crop = extra.get("crop", (1250, 0, 1550, 50))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            replace_newlines=True,
+            record_name="currency",
+        ).replace(",", "").replace(".", "")
+        nums = re.findall(r"[0-9]+", text)
+        if len(nums) < 2:
+            return (0, 0)
+        return (int(nums[-2]), int(nums[-1]))
+
+    def get_defence_score(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read and sum Gauntlet/Clash opponent defense scores across `(232, 520, 1690, 561)`."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("defence_score") or {}
+        crop = extra.get("crop", (232, 520, 1690, 561))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="defence_score",
+        ).replace(",", "").replace(".", "")
+        nums = [int(n) for n in re.findall(r"\d+", text)]
+        return sum(nums)
+
+    def get_daily_event(self, snapshot: FrameSnapshot | None = None) -> str:
+        """Read two-band daily event banner text (`(130,200,1200,250)` + `(130,250,1200,300)`)."""
+        snap = self._acquire_snapshot(snapshot)
+        extra = (self.raw_config.get("extra_crops") or {}).get("daily_event") or {}
+        crops = extra.get("crops") or ((130, 200, 1200, 250), (130, 250, 1200, 300))
+        parts = [
+            self.read_region(
+                snapshot=snap,
+                crop=crop,
+                single_line=True,
+                grayscale=True,
+                replace_newlines=True,
+                record_name=f"daily_event:{idx}",
+            ).strip()
+            for idx, crop in enumerate(crops)
+        ]
+        return " ".join(p for p in parts if p)
+
+    def get_special_event(self, snapshot: FrameSnapshot | None = None) -> str:
+        """Read special event tile text at `(650, 100, 1850, 850)`."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("special_event") or {}
+        crop = extra.get("crop", (650, 100, 1850, 850))
+        return self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=False,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="special_event",
+        )
+
+    def get_player_info(self, snapshot: FrameSnapshot | None = None) -> dict[str, str]:
+        """Read `(player_name, club_name)` from the profile/lobby banner."""
+        snap = self._acquire_snapshot(snapshot)
+        extras = self.raw_config.get("extra_crops") or {}
+        p_crop = (extras.get("player_name") or {}).get("crop", (680, 555, 1200, 610))
+        c_crop = (extras.get("club_name") or {}).get("crop", (1270, 555, 1700, 610))
+        return {
+            "player_name": self.read_region(snap, p_crop, single_line=True, replace_newlines=True, record_name="player_name").strip(),
+            "club_name": self.read_region(snap, c_crop, single_line=True, replace_newlines=True, record_name="club_name").strip(),
+        }
+
+    def get_mp2_player_info(self, snapshot: FrameSnapshot | None = None) -> dict[str, str]:
+        """Read MP2 player name banner at `(266, 464, 557, 503)`."""
+        extras = self.raw_config.get("extra_crops") or {}
+        crop = (extras.get("mp2_player_name") or {}).get("crop", (266, 464, 557, 503))
+        name = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            replace_newlines=True,
+            record_name="mp2_player_name",
+        ).strip()
+        return {"player_name": name}
+
+    def is_rank_limit(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Return True if the selected car's rank is strictly below the stage's required rank."""
+        snap = self._acquire_snapshot(snapshot)
+        extras = self.raw_config.get("extra_crops") or {}
+        req_crop = (extras.get("rank_required") or {}).get("crop", (1460, 150, 1730, 180))
+        cur_crop = (extras.get("rank_current") or {}).get("crop", (1460, 180, 1730, 230))
+        req_text = self.read_region(snap, req_crop, single_line=True, replace_newlines=True, record_name="rank_required")
+        req_nums = re.findall(r"\d+", req_text)
+        if not req_nums:
+            return False
+        cur_text = self.read_region(snap, cur_crop, single_line=True, replace_newlines=True, record_name="rank_current")
+        cur_nums = re.findall(r"\d+", cur_text)
+        if not cur_nums:
+            return False
+        return int(cur_nums[0]) < int(req_nums[0])
+
+    def get_stage(self, snapshot: FrameSnapshot | None = None) -> int:
+        """Read current stage number (e.g. `阶段 3` or `STAGE 3`) from the header, or `-1`."""
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=(59, 77, 408, 123),
+            single_line=True,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="stage",
+        )
+        m = re.search(r"(?:阶段|STAGE)\s*(\d+)", text.upper())
+        if m:
+            return int(m.group(1))
+        nums = re.findall(r"\d+", text)
+        return int(nums[0]) if nums else -1
+
+    def get_showroom_feature(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        text: str | None = None,
+    ) -> str:
+        """Detect the active Showroom car feature key from OCR text (or `''`)."""
+        source = text if text is not None else self.get_full_text(snapshot=snapshot)
+        upper = source.upper()
+        for key, car_name in SHOWROOM_FEATURE_CAR_MAPPING.items():
+            if key.upper() in upper or car_name.upper() in upper:
+                return key
+        return ""
+
+    # ---- Feature-aware event predicates ----
+
+    def is_carhunt_page(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        feature: str | None = None,
+        config: Any = None,
+    ) -> bool:
+        """Verify we are on the configured Car Hunt page (excluding Riot/`暴乱`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("carhunt_page") or {}
+        crop = extra.get("crop", (158, 107, 1300, 160))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=True,
+            grayscale=True,
+            edge_check=True,
+            replace_newlines=True,
+            record_name="is_carhunt_page",
+        )
+        feat = feature if feature is not None else _extract_config_feature(config or self.config, "carhunt", "寻车")
+        if feat:
+            return (feat in text) and ("暴乱" not in text or "暴乱" in feat)
+        upper = text.upper()
+        return (("寻车" in text) or ("CAR HUNT" in upper)) and ("暴乱" not in text and "RIOT" not in upper)
+
+    def is_car_hunt(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        feature: str | None = None,
+        config: Any = None,
+    ) -> bool:
+        """Verify daily event carousel tile is the configured Car Hunt (excluding `暴乱`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("car_hunt") or {}
+        crop = extra.get("crop", (100, 200, 1000, 300))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=False,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="is_car_hunt",
+        )
+        feat = feature if feature is not None else _extract_config_feature(config or self.config, "carhunt", "寻车")
+        if feat:
+            return (feat in text) and ("暴乱" not in text or "暴乱" in feat)
+        upper = text.upper()
+        return (("寻车" in text) or ("CAR HUNT" in upper)) and ("暴乱" not in text and "RIOT" not in upper)
+
+    def is_legendary_hunt(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Verify daily event tile is Legendary Hunt (excluding Riot/`暴乱`)."""
+        extra = (self.raw_config.get("extra_crops") or {}).get("legendary_hunt") or {}
+        crop = extra.get("crop", (100, 200, 1000, 350))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=False,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="is_legendary_hunt",
+        )
+        return bool(
+            re.search(r"LEGENDARY HUNT(?!\sRIOT)", text.upper())
+            or ("传奇寻车" in text and "暴乱" not in text)
+        )
+
+    def is_custom_event(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        feature: str | None = None,
+        config: Any = None,
+    ) -> bool:
+        """Verify event tile matches configured custom event feature (supports `.`-separated parts or regex)."""
+        feat = feature if feature is not None else _extract_config_feature(config or self.config, "custom", "自定义")
+        if not feat:
+            return False
+        extra = (self.raw_config.get("extra_crops") or {}).get("custom_event") or {}
+        crop = extra.get("crop", (100, 200, 1000, 350))
+        text = self.read_region(
+            snapshot=snapshot,
+            crop=crop,
+            single_line=False,
+            grayscale=True,
+            replace_newlines=True,
+            record_name="is_custom_event",
+        )
+        if feat in text or re.search(feat, text):
+            return True
+        parts = [p for p in feat.split(".") if p]
+        return bool(parts) and all(p in text for p in parts)
+
+    def is_special_hunt(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        feature: str | None = None,
+        config: Any = None,
+    ) -> bool:
+        """Verify full screen contains the configured Special Hunt feature."""
+        feat = feature if feature is not None else _extract_config_feature(config or self.config, "special_hunt", "特殊寻车")
+        if not feat:
+            return False
+        text = self.get_full_text(snapshot=snapshot)
+        return bool(feat in text or re.search(feat, text))
+
+    # ---- Pixel-based screen & UI indicator helpers (auto-scaled from 1080p) ----
+
+    def is_black_screen(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        threshold: int = 30,
+        ratio: float = 0.98,
+    ) -> bool:
+        """Return True if the frame is effectively a black screen (>=98% pixels <= 30)."""
+        snap = self._acquire_snapshot(snapshot)
+        px_cfg = (self.raw_config.get("pixel_checks") or {}).get("black_screen") or {}
+        margin = float(px_cfg.get("crop_margin", 0.08))
+        sz = px_cfg.get("sample_size", (80, 45))
+        return is_black_screen(
+            snap,
+            threshold=threshold,
+            ratio=ratio,
+            crop_margin=margin,
+            sample_size=(int(sz[0]), int(sz[1])),
+        )
+
+    def get_home_section(self, snapshot: FrameSnapshot | None = None) -> str | None:
+        """Detect which bottom-bar home tab is currently highlighted by its white indicator pixel."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("home_sections") or {}
+        min_rgb = int(cfg.get("min_rgb", 250))
+        sections = (
+            ("legend_pass", cfg.get("legend_pass", (603, 954))),
+            ("daily_events", cfg.get("daily_events", (1169, 954))),
+            ("special_events", cfg.get("special_events", (880, 954))),
+            ("multi_player", cfg.get("multi_player", (1421, 954))),
+            ("career", cfg.get("career", (321, 954))),
+        )
+        for name, pt in sections:
+            rgb = sample_rgb_1080p(snap, int(pt[0]), int(pt[1]))
+            if all(c >= min_rgb for c in rgb):
+                return name
+        return None
+
+    def is_mp1_reset(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Return True if MP1 car-list reset indicator pixel `(1184, 201)` is dark (`< 20`)."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("mp1_reset") or {}
+        pt = cfg.get("point", (1184, 201))
+        max_rgb = int(cfg.get("max_rgb", 20))
+        rgb = sample_rgb_1080p(snap, int(pt[0]), int(pt[1]))
+        return all(c < max_rgb for c in rgb)
+
+    def prix_pack_focus(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Return True if Grand Prix pack tab focus pixel `(800, 94)` is white (`>= 250`)."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("prix_pack_focus") or {}
+        pt = cfg.get("point", (800, 94))
+        min_rgb = int(cfg.get("min_rgb", 250))
+        rgb = sample_rgb_1080p(snap, int(pt[0]), int(pt[1]))
+        return all(c >= min_rgb for c in rgb)
+
+    def get_reset_points(
+        self,
+        snapshot: FrameSnapshot | None = None,
+    ) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+        """Sample the two garage left-top reset check RGB pixels `(55, 540)` and `(55, 640)`."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("car_reset_points") or {}
+        p1 = (cfg.get("primary") or {}).get("point", (55, 540))
+        p2 = (cfg.get("secondary") or {}).get("point", (55, 640))
+        return (
+            sample_rgb_1080p(snap, int(p1[0]), int(p1[1])),
+            sample_rgb_1080p(snap, int(p2[0]), int(p2[1])),
+        )
+
+    def is_car_reseted(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Return True if the garage cursor is at the leftmost reset position."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("car_reset_points") or {}
+        prim = cfg.get("primary") or {}
+        sec = cfg.get("secondary") or {}
+        p1 = prim.get("point", (55, 540))
+        rgb1_target = tuple(int(v) for v in prim.get("rgb", (41, 7, 101)))
+        tol1 = int(prim.get("tolerance", 15))
+        p2 = sec.get("point", (55, 640))
+        rgb2_target = tuple(int(v) for v in sec.get("rgb", (33, 3, 81)))
+        tol2 = int(sec.get("tolerance", 15))
+
+        rgb1 = sample_rgb_1080p(snap, int(p1[0]), int(p1[1]))
+        if all(abs(c - t) < tol1 for c, t in zip(rgb1, rgb1_target)):
+            return True
+        rgb2 = sample_rgb_1080p(snap, int(p2[0]), int(p2[1]))
+        return all(abs(c - t) < tol2 for c, t in zip(rgb2, rgb2_target))
+
+    def is_stage_finished(
+        self,
+        snapshot: FrameSnapshot | None = None,
+        *,
+        use_zh: bool = True,
+    ) -> bool:
+        """Return True if the stage completion green badge (`R>100, G>200, B<50`) is visible."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("stage_finished") or {}
+        pt = cfg.get("zh_point", (215, 95)) if use_zh else cfg.get("en_point", (260, 95))
+        min_r = int(cfg.get("min_r", 100))
+        min_g = int(cfg.get("min_g", 200))
+        max_b = int(cfg.get("max_b", 50))
+        r, g, b = sample_rgb_1080p(snap, int(pt[0]), int(pt[1]))
+        return r > min_r and g > min_g and b < max_b
+
+    def has_road_sign(self, snapshot: FrameSnapshot | None = None) -> bool:
+        """Return True if either in-race road-sign contrast pair (white >250 next to dark <30) is active."""
+        snap = self._acquire_snapshot(snapshot)
+        cfg = (self.raw_config.get("pixel_checks") or {}).get("road_sign") or {}
+        pairs = cfg.get("pairs") or (((808, 200), (815, 200)), ((1038, 200), (1048, 200)))
+        w_min = int(cfg.get("white_min", 250))
+        d_max = int(cfg.get("dark_max", 30))
+        for p_white, p_dark in pairs:
+            rgb_w = sample_rgb_1080p(snap, int(p_white[0]), int(p_white[1]))
+            rgb_d = sample_rgb_1080p(snap, int(p_dark[0]), int(p_dark[1]))
+            if all(c > w_min for c in rgb_w) and all(c < d_max for c in rgb_d):
+                return True
+        return False
