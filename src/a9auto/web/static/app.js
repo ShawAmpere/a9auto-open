@@ -10,6 +10,13 @@
     selectedTrackKey: null,
     selectedTrackDetail: null,
     config: null,
+    configSource: "yaml",
+    defaultTomlPath: "",
+    garagePositions: {
+      mp3: [],
+      spotlight: [],
+      showroom: [],
+    },
     ws: null,
     wsReconnectTimer: null,
   };
@@ -607,11 +614,181 @@
 
   // ==================== Config Editor ====================
 
+  const PERIODIC_TASKS = [
+    { chk: "cfg-chk-carhunt", inp: "cfg-carhunt-int", key: "car_hunt_interval_min", def: 61 },
+    { chk: "cfg-chk-special-hunt", inp: "cfg-special-hunt-int", key: "special_hunt_interval_min", def: 61 },
+    { chk: "cfg-chk-showroom", inp: "cfg-showroom-int", key: "showroom_interval_min", def: 61 },
+    { chk: "cfg-chk-spotlight", inp: "cfg-spotlight-int", key: "spotlight_interval_min", def: 61 },
+    { chk: "cfg-chk-bounty", inp: "cfg-bounty-int", key: "bounty_racing_interval_min", def: 61 },
+    { chk: "cfg-chk-free-pack", inp: "cfg-free-pack-int", key: "free_pack_interval_min", def: 182 },
+    { chk: "cfg-chk-gp-pack", inp: "cfg-gp-pack-int", key: "gp_pack_interval_min", def: 242 },
+    { chk: "cfg-chk-sponsor-pack", inp: "cfg-sponsor-pack-int", key: "sponsor_pack_interval_min", def: 182 },
+    { chk: "cfg-chk-vip-pack", inp: "cfg-vip-pack-int", key: "vip_pack_interval_min", def: 182 },
+    { chk: "cfg-chk-daily-claim", inp: "cfg-daily-claim-int", key: "daily_claim_interval_min", def: 182 },
+    { chk: "cfg-chk-restart", inp: "cfg-restart-int", key: "restart_interval_min", def: 180 },
+  ];
+
+  const GARAGE_KEYS = ["mp3", "spotlight", "showroom"];
+
+  function parseIntSafe(val, fallback) {
+    const n = parseInt(String(val ?? "").trim(), 10);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function parseFloatSafe(val, fallback) {
+    const n = parseFloat(String(val ?? "").trim());
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function parseCsvList(val) {
+    return String(val ?? "")
+      .split(/[,，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function normalizeGarageList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const item of raw) {
+      if (Array.isArray(item) && item.length === 2) {
+        const r = parseInt(item[0], 10);
+        const c = parseInt(item[1], 10);
+        if (Number.isFinite(r) && Number.isFinite(c) && r >= 1 && c >= 1) {
+          out.push([r, c]);
+        }
+      }
+    }
+    return out;
+  }
+
+  function parseGarageJsonInput(text) {
+    const trimmed = String(text ?? "").trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) return null;
+      const out = [];
+      for (const item of parsed) {
+        if (!Array.isArray(item) || item.length !== 2) return null;
+        const r = parseInt(item[0], 10);
+        const c = parseInt(item[1], 10);
+        if (!Number.isFinite(r) || !Number.isFinite(c) || r < 1 || c < 1) return null;
+        out.push([r, c]);
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function setConfigSource(source) {
+    state.configSource = source === "toml" ? "toml" : "yaml";
+    document.querySelectorAll("#cfg-source-segment .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cfgSource === state.configSource);
+    });
+    const tomlPanel = $("cfg-toml-panel");
+    if (tomlPanel) {
+      tomlPanel.classList.toggle("hidden", state.configSource !== "toml");
+    }
+  }
+
+  function setActiveMode(mode) {
+    const valid = ["mp1", "mp2", "mp3", "custom", "career"].includes(mode) ? mode : "mp2";
+    const sel = $("cfg-task-mode");
+    if (sel) sel.value = valid;
+    document.querySelectorAll("#cfg-mode-segment .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === valid);
+    });
+    document.querySelectorAll(".mode-card[data-mode-card]").forEach((card) => {
+      card.classList.toggle("mode-active", card.dataset.modeCard === valid);
+    });
+  }
+
+  function syncPeriodicItemStyle(chkEl, enabled) {
+    const item = chkEl ? chkEl.closest(".periodic-item") : null;
+    if (item) item.classList.toggle("enabled", Boolean(enabled));
+  }
+
+  function syncCareerPresetChips() {
+    const val = String($("cfg-career-chapter")?.value ?? "").trim();
+    document.querySelectorAll("[data-career-preset]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.careerPreset === val);
+    });
+  }
+
+  function renderGarageGrid(key) {
+    const container = $(`garage-grid-${key}`);
+    const jsonInput = $(`garage-json-${key}`);
+    const extraNote = $(`garage-extra-${key}`);
+    if (!container) return;
+
+    const list = state.garagePositions[key] || [];
+    const orderMap = new Map();
+    const extras = [];
+    list.forEach(([r, c], idx) => {
+      orderMap.set(`${r},${c}`, idx + 1);
+      if (r > 2 || c > 6) extras.push([r, c]);
+    });
+
+    let html = "";
+    for (let r = 1; r <= 2; r++) {
+      let cells = `<span class="garage-row-label">row${r}</span>`;
+      for (let c = 1; c <= 6; c++) {
+        const order = orderMap.get(`${r},${c}`);
+        const selCls = order ? "selected" : "";
+        const orderBadge = order ? `<span class="garage-order">#${order}</span>` : "";
+        cells += `<button type="button" class="garage-cell ${selCls}" data-garage-key="${key}" data-row="${r}" data-col="${c}" title="第 ${r} 行 第 ${c} 列">${r},${c}${orderBadge}</button>`;
+      }
+      html += `<div class="garage-row">${cells}</div>`;
+    }
+    container.innerHTML = html;
+
+    if (jsonInput) {
+      jsonInput.value = JSON.stringify(list);
+    }
+    if (extraNote) {
+      if (extras.length > 0) {
+        extraNote.textContent = `包含自定义行/列坐标 (已保留): ${JSON.stringify(extras)}`;
+        extraNote.classList.remove("hidden");
+      } else {
+        extraNote.textContent = "";
+        extraNote.classList.add("hidden");
+      }
+    }
+  }
+
+  function toggleGarageCell(key, r, c) {
+    const list = state.garagePositions[key] || [];
+    const idx = list.findIndex(([row, col]) => row === r && col === c);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push([r, c]);
+    }
+    state.garagePositions[key] = list;
+    renderGarageGrid(key);
+  }
+
+  async function refreshStatusQuietly() {
+    try {
+      const st = await apiJson("/api/status");
+      renderStatus(st);
+    } catch {
+      // ignore transient status refresh error
+    }
+  }
+
   async function loadConfig() {
     try {
       const res = await apiJson("/api/config");
       state.config = res.config;
+      state.defaultTomlPath = res.default_toml_path || "config.toml";
       $("config-path-label").textContent = `路径: ${res.config_path}`;
+      const tomlPathInput = $("cfg-toml-path");
+      if (tomlPathInput && !tomlPathInput.value.trim()) {
+        tomlPathInput.value = res.default_toml_path || "config.toml";
+      }
       populateConfigForm(res.config);
       $("config-feedback").classList.add("hidden");
     } catch (err) {
@@ -620,31 +797,225 @@
   }
 
   function populateConfigForm(cfg) {
+    if (!cfg) return;
+
+    // Task mode & periodic intervals
+    setActiveMode(cfg.task?.mode || "mp2");
+    PERIODIC_TASKS.forEach(({ chk, inp, key }) => {
+      const val = Math.max(0, parseIntSafe(cfg.task?.[key], 0));
+      const inpEl = $(inp);
+      const chkEl = $(chk);
+      if (inpEl) inpEl.value = val;
+      if (chkEl) {
+        chkEl.checked = val > 0;
+        syncPeriodicItemStyle(chkEl, val > 0);
+      }
+    });
+    const clashEl = $("cfg-clash-enabled");
+    if (clashEl) {
+      clashEl.checked = Boolean(cfg.task?.clash_enabled);
+      syncPeriodicItemStyle(clashEl, clashEl.checked);
+    }
+
+    // Mode-specific cards
+    $("cfg-mp1-cars").value = (cfg.mp1?.car_features || []).join(", ");
+
+    $("cfg-mp2-slipstream").checked = Boolean(cfg.mp2?.slipstream_mode ?? true);
+    $("cfg-mp2-cars").value = (cfg.mp2?.car_features || []).join(", ");
+
+    $("cfg-mp3-free-refuel").checked = Boolean(cfg.mp3?.free_refuel ?? false);
+    state.garagePositions.mp3 = normalizeGarageList(cfg.mp3?.garage_positions);
+    renderGarageGrid("mp3");
+
+    $("cfg-carhunt-blue-tokens").checked = Boolean(cfg.carhunt?.use_blue_tokens ?? false);
+    $("cfg-carhunt-free-refuel").checked = Boolean(cfg.carhunt?.free_refuel ?? false);
+    $("cfg-carhunt-free-ticket").checked = Boolean(cfg.carhunt?.free_ticket_refill ?? true);
+    $("cfg-carhunt-page-feature").value = cfg.carhunt?.page_feature ?? "";
+    $("cfg-carhunt-cars").value = (cfg.carhunt?.car_features || []).join(", ");
+    $("cfg-carhunt-track-name").value = cfg.carhunt?.track_name ?? "";
+
+    $("cfg-special-hunt-stage").value = cfg.special_hunt?.stage ?? 6;
+    $("cfg-special-hunt-blue-tokens").checked = Boolean(cfg.special_hunt?.use_blue_tokens ?? false);
+    $("cfg-special-hunt-free-ticket").checked = Boolean(cfg.special_hunt?.free_ticket_refill ?? true);
+    $("cfg-special-hunt-page-feature").value = cfg.special_hunt?.page_feature ?? "";
+    $("cfg-special-hunt-track-name").value = cfg.special_hunt?.track_name ?? "";
+
+    $("cfg-spotlight-stage").value = cfg.spotlight?.stage ?? 1;
+    $("cfg-spotlight-free-ticket").checked = Boolean(cfg.spotlight?.free_ticket_refill ?? true);
+    $("cfg-spotlight-page-feature").value = cfg.spotlight?.page_feature ?? "";
+    state.garagePositions.spotlight = normalizeGarageList(cfg.spotlight?.garage_positions);
+    renderGarageGrid("spotlight");
+
+    $("cfg-showroom-stage").value = cfg.showroom?.stage ?? 1;
+    $("cfg-showroom-free-refuel").checked = Boolean(cfg.showroom?.free_refuel ?? true);
+    $("cfg-showroom-free-ticket").checked = Boolean(cfg.showroom?.free_ticket_refill ?? true);
+    state.garagePositions.showroom = normalizeGarageList(cfg.showroom?.garage_positions);
+    renderGarageGrid("showroom");
+
+    $("cfg-career-chapter").value = cfg.career?.chapter_position ?? 6;
+    syncCareerPresetChips();
+    $("cfg-career-cars").value = (cfg.career?.car_features || []).join(", ");
+
+    $("cfg-custom-event-type").value = cfg.custom?.event_type || "daily";
+    $("cfg-custom-position").value = cfg.custom?.position ?? 1;
+    $("cfg-custom-page-feature").value = cfg.custom?.page_feature ?? "";
+    $("cfg-custom-cars").value = (cfg.custom?.car_features || []).join(", ");
+    $("cfg-custom-track-name").value = cfg.custom?.track_name ?? "";
+
+    // Extra config
+    $("cfg-extra-enabled").checked = Boolean(cfg.extra?.enabled ?? false);
+    $("cfg-extra-schedule").value = (cfg.extra?.task_schedule || []).join(", ");
+    $("cfg-extra-time-limit").value = cfg.extra?.time_limit_min ?? 0;
+    $("cfg-extra-credit-threshold").value = cfg.extra?.credit_claim_threshold ?? 0;
+    $("cfg-extra-showroom-lock").value = cfg.extra?.showroom_stage_lock ?? 0;
+    $("cfg-extra-mp3-fallback").value = cfg.extra?.mp3_fallback_mode || "mp2";
+    $("cfg-extra-kicked-pause").value = cfg.extra?.kicked_pause_min ?? 0;
+
+    // Runtime
     $("cfg-dry-run").checked = Boolean(cfg.runtime?.dry_run);
     $("cfg-kill-hotkey").value = cfg.runtime?.kill_switch_hotkey || "F12";
     $("cfg-log-level").value = cfg.runtime?.log_level || "INFO";
+    $("cfg-data-dir").value = cfg.runtime?.data_dir || "data";
+    $("cfg-logs-dir").value = cfg.runtime?.logs_dir || "logs";
+    $("cfg-web-host").value = cfg.runtime?.web_host || "127.0.0.1";
+    $("cfg-web-port").value = cfg.runtime?.web_port ?? 8765;
 
+    // Window
     $("cfg-win-keywords").value = (cfg.window?.title_keywords || []).join(", ");
-    $("cfg-focus-guard").checked = Boolean(cfg.window?.focus_guard);
-    $("cfg-lock-resize").checked = Boolean(cfg.window?.lock_resize);
+    $("cfg-focus-guard").checked = Boolean(cfg.window?.focus_guard ?? true);
+    $("cfg-lock-resize").checked = Boolean(cfg.window?.lock_resize ?? false);
     $("cfg-resize-preset").value = cfg.window?.resize_preset || "1920x1080";
     $("cfg-black-timeout").value = cfg.window?.black_screen_timeout_s ?? 30;
     $("cfg-restart-wait").value = cfg.window?.restart_wait_s ?? 10;
+    $("cfg-custom-launch-path").value = cfg.window?.custom_launch_path ?? "";
 
+    // Safety
     $("cfg-spend-guard").checked = Boolean(cfg.safety?.spend_guard_enabled ?? true);
     $("cfg-allow-spend").checked = Boolean(cfg.safety?.allow_premium_spend ?? false);
     $("cfg-max-spends").value = cfg.safety?.max_premium_spends_per_session ?? 0;
     $("cfg-confirm-disable-spend").checked = false;
 
-    $("cfg-task-mode").value = cfg.task?.mode || "mp2";
-    $("cfg-mp2-slipstream").checked = Boolean(cfg.mp2?.slipstream_mode ?? true);
-    $("cfg-carhunt-int").value = cfg.task?.car_hunt_interval_min ?? 61;
-    $("cfg-showroom-int").value = cfg.task?.showroom_interval_min ?? 61;
-
+    // Race
     $("cfg-anti-spike").value = cfg.race?.anti_spike_max_jump_per_sec ?? 24.0;
+    $("cfg-anti-spike-frames").value = cfg.race?.anti_spike_confirm_frames ?? 2;
     $("cfg-catchup").checked = Boolean(cfg.race?.catchup_enabled ?? true);
+    $("cfg-catchup-max-gap").value = cfg.race?.catchup_max_gap ?? 2;
     $("cfg-stall-exit").value = cfg.race?.progress_stall_exit_s ?? 60;
     $("cfg-max-duration").value = cfg.race?.max_race_duration_s ?? 300;
+  }
+
+  function collectConfigForm() {
+    // Commit any hand-edited garage JSON inputs before collecting
+    GARAGE_KEYS.forEach((key) => {
+      const jsonInput = $(`garage-json-${key}`);
+      if (jsonInput) {
+        const parsed = parseGarageJsonInput(jsonInput.value);
+        if (parsed !== null) {
+          state.garagePositions[key] = parsed;
+        }
+      }
+    });
+
+    const taskCfg = {
+      mode: $("cfg-task-mode").value || "mp2",
+      clash_enabled: $("cfg-clash-enabled").checked,
+    };
+    PERIODIC_TASKS.forEach(({ inp, key }) => {
+      taskCfg[key] = Math.max(0, parseIntSafe($(inp).value, 0));
+    });
+
+    return {
+      runtime: {
+        dry_run: $("cfg-dry-run").checked,
+        kill_switch_hotkey: $("cfg-kill-hotkey").value.trim() || "F12",
+        log_level: $("cfg-log-level").value || "INFO",
+        data_dir: $("cfg-data-dir").value.trim() || "data",
+        logs_dir: $("cfg-logs-dir").value.trim() || "logs",
+        web_host: $("cfg-web-host").value.trim() || "127.0.0.1",
+        web_port: Math.max(1, Math.min(65535, parseIntSafe($("cfg-web-port").value, 8765))),
+      },
+      window: {
+        title_keywords: parseCsvList($("cfg-win-keywords").value),
+        focus_guard: $("cfg-focus-guard").checked,
+        lock_resize: $("cfg-lock-resize").checked,
+        resize_preset: $("cfg-resize-preset").value || "1920x1080",
+        black_screen_timeout_s: Math.max(1, parseIntSafe($("cfg-black-timeout").value, 30)),
+        restart_wait_s: Math.max(0, parseIntSafe($("cfg-restart-wait").value, 10)),
+        custom_launch_path: $("cfg-custom-launch-path").value.trim(),
+      },
+      safety: {
+        spend_guard_enabled: $("cfg-spend-guard").checked,
+        allow_premium_spend: $("cfg-allow-spend").checked,
+        max_premium_spends_per_session: Math.max(0, parseIntSafe($("cfg-max-spends").value, 0)),
+      },
+      race: {
+        anti_spike_max_jump_per_sec: parseFloatSafe($("cfg-anti-spike").value, 24.0),
+        anti_spike_confirm_frames: Math.max(1, parseIntSafe($("cfg-anti-spike-frames").value, 2)),
+        catchup_enabled: $("cfg-catchup").checked,
+        catchup_max_gap: Math.max(0, parseIntSafe($("cfg-catchup-max-gap").value, 2)),
+        progress_stall_exit_s: Math.max(10, parseIntSafe($("cfg-stall-exit").value, 60)),
+        max_race_duration_s: Math.max(30, parseIntSafe($("cfg-max-duration").value, 300)),
+      },
+      task: taskCfg,
+      extra: {
+        enabled: $("cfg-extra-enabled").checked,
+        task_schedule: parseCsvList($("cfg-extra-schedule").value),
+        time_limit_min: Math.max(0, parseIntSafe($("cfg-extra-time-limit").value, 0)),
+        credit_claim_threshold: Math.max(0, parseIntSafe($("cfg-extra-credit-threshold").value, 0)),
+        showroom_stage_lock: Math.max(0, parseIntSafe($("cfg-extra-showroom-lock").value, 0)),
+        mp3_fallback_mode: $("cfg-extra-mp3-fallback").value || "mp2",
+        kicked_pause_min: Math.max(0, parseIntSafe($("cfg-extra-kicked-pause").value, 0)),
+      },
+      mp1: {
+        car_features: parseCsvList($("cfg-mp1-cars").value),
+      },
+      mp2: {
+        slipstream_mode: $("cfg-mp2-slipstream").checked,
+        car_features: parseCsvList($("cfg-mp2-cars").value),
+      },
+      mp3: {
+        garage_positions: state.garagePositions.mp3.map(([r, c]) => [r, c]),
+        free_refuel: $("cfg-mp3-free-refuel").checked,
+      },
+      carhunt: {
+        use_blue_tokens: $("cfg-carhunt-blue-tokens").checked,
+        free_refuel: $("cfg-carhunt-free-refuel").checked,
+        free_ticket_refill: $("cfg-carhunt-free-ticket").checked,
+        page_feature: $("cfg-carhunt-page-feature").value.trim(),
+        car_features: parseCsvList($("cfg-carhunt-cars").value),
+        track_name: $("cfg-carhunt-track-name").value.trim(),
+      },
+      special_hunt: {
+        stage: Math.max(1, parseIntSafe($("cfg-special-hunt-stage").value, 6)),
+        use_blue_tokens: $("cfg-special-hunt-blue-tokens").checked,
+        free_ticket_refill: $("cfg-special-hunt-free-ticket").checked,
+        page_feature: $("cfg-special-hunt-page-feature").value.trim(),
+        track_name: $("cfg-special-hunt-track-name").value.trim(),
+      },
+      spotlight: {
+        stage: Math.max(1, parseIntSafe($("cfg-spotlight-stage").value, 1)),
+        free_ticket_refill: $("cfg-spotlight-free-ticket").checked,
+        garage_positions: state.garagePositions.spotlight.map(([r, c]) => [r, c]),
+        page_feature: $("cfg-spotlight-page-feature").value.trim(),
+      },
+      showroom: {
+        stage: Math.max(1, parseIntSafe($("cfg-showroom-stage").value, 1)),
+        free_refuel: $("cfg-showroom-free-refuel").checked,
+        free_ticket_refill: $("cfg-showroom-free-ticket").checked,
+        garage_positions: state.garagePositions.showroom.map(([r, c]) => [r, c]),
+      },
+      career: {
+        chapter_position: Math.max(1, parseIntSafe($("cfg-career-chapter").value, 6)),
+        car_features: parseCsvList($("cfg-career-cars").value),
+      },
+      custom: {
+        position: Math.max(1, parseIntSafe($("cfg-custom-position").value, 1)),
+        event_type: $("cfg-custom-event-type").value || "daily",
+        page_feature: $("cfg-custom-page-feature").value.trim(),
+        car_features: parseCsvList($("cfg-custom-cars").value),
+        track_name: $("cfg-custom-track-name").value.trim(),
+      },
+    };
   }
 
   function showConfigFeedback(kind, msg) {
@@ -655,45 +1026,150 @@
   }
 
   function initConfigEditor() {
+    $("config-form").addEventListener("submit", (e) => e.preventDefault());
+
+    // Config source switch (yaml vs toml)
+    document.querySelectorAll("#cfg-source-segment .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setConfigSource(btn.dataset.cfgSource));
+    });
+
+    // Primary mode segmented switch
+    document.querySelectorAll("#cfg-mode-segment .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setActiveMode(btn.dataset.mode));
+    });
+    $("cfg-task-mode").addEventListener("change", (e) => setActiveMode(e.target.value));
+
+    // Periodic task checkboxes <-> minute inputs
+    PERIODIC_TASKS.forEach(({ chk, inp, def }) => {
+      const chkEl = $(chk);
+      const inpEl = $(inp);
+      if (chkEl && inpEl) {
+        chkEl.addEventListener("change", () => {
+          if (chkEl.checked) {
+            if (parseIntSafe(inpEl.value, 0) <= 0) {
+              inpEl.value = def;
+            }
+          } else {
+            inpEl.value = 0;
+          }
+          syncPeriodicItemStyle(chkEl, chkEl.checked);
+        });
+        inpEl.addEventListener("input", () => {
+          const val = parseIntSafe(inpEl.value, 0);
+          chkEl.checked = val > 0;
+          syncPeriodicItemStyle(chkEl, val > 0);
+        });
+      }
+    });
+
+    const clashEl = $("cfg-clash-enabled");
+    if (clashEl) {
+      clashEl.addEventListener("change", () => syncPeriodicItemStyle(clashEl, clashEl.checked));
+    }
+
+    // Career preset chips
+    document.querySelectorAll("[data-career-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("cfg-career-chapter").value = btn.dataset.careerPreset;
+        syncCareerPresetChips();
+      });
+    });
+    $("cfg-career-chapter").addEventListener("input", syncCareerPresetChips);
+
+    // Interactive 2x6 garage grids (delegated clicks + JSON input sync + clear)
+    GARAGE_KEYS.forEach((key) => {
+      const grid = $(`garage-grid-${key}`);
+      if (grid) {
+        grid.addEventListener("click", (e) => {
+          const cell = e.target.closest(".garage-cell");
+          if (!cell) return;
+          const r = parseInt(cell.dataset.row, 10);
+          const c = parseInt(cell.dataset.col, 10);
+          if (Number.isFinite(r) && Number.isFinite(c)) {
+            toggleGarageCell(key, r, c);
+          }
+        });
+      }
+      const jsonInput = $(`garage-json-${key}`);
+      if (jsonInput) {
+        jsonInput.addEventListener("change", () => {
+          const parsed = parseGarageJsonInput(jsonInput.value);
+          if (parsed === null) {
+            showConfigFeedback("err", `${key} 车库位置 JSON 格式无效，示例: [[1,1],[2,3]]`);
+            renderGarageGrid(key);
+            return;
+          }
+          state.garagePositions[key] = parsed;
+          renderGarageGrid(key);
+        });
+      }
+      renderGarageGrid(key);
+    });
+
+    document.querySelectorAll("[data-garage-clear]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.garageClear;
+        if (GARAGE_KEYS.includes(key)) {
+          state.garagePositions[key] = [];
+          renderGarageGrid(key);
+        }
+      });
+    });
+
+    // Reload button
     $("btn-cfg-reload").addEventListener("click", loadConfig);
+
+    // Reset defaults button
+    $("btn-cfg-reset").addEventListener("click", async () => {
+      if (!window.confirm("确认将全部配置恢复为 data/config.default.yaml 默认值并热重载？")) {
+        return;
+      }
+      try {
+        const res = await apiJson("/api/config/reset-defaults", { method: "POST" });
+        state.config = res.config;
+        populateConfigForm(res.config);
+        await refreshStatusQuietly();
+        showConfigFeedback("ok", `已恢复默认配置并热重载：${res.config_path}`);
+      } catch (err) {
+        showConfigFeedback("err", err.message);
+      }
+    });
+
+    // Import legacy config.toml button
+    $("btn-cfg-import-toml").addEventListener("click", async () => {
+      const tomlText = $("cfg-toml-text").value.trim();
+      const tomlPath = $("cfg-toml-path").value.trim();
+      if (!tomlText && !tomlPath) {
+        showConfigFeedback("err", "请填写 config.toml 文件路径或粘贴 TOML 内容。");
+        return;
+      }
+      try {
+        const res = await apiJson("/api/config/import-toml", {
+          method: "POST",
+          body: JSON.stringify({
+            path: tomlText ? undefined : tomlPath,
+            toml_text: tomlText || undefined,
+            save: $("cfg-toml-save-yaml").checked,
+            confirm_disable_spend_guard: $("cfg-confirm-disable-spend").checked,
+          }),
+        });
+        state.config = res.config;
+        populateConfigForm(res.config);
+        await refreshStatusQuietly();
+        showConfigFeedback(
+          "ok",
+          `已成功导入 config.toml (${res.source}) 并热重载${res.saved ? `（已保存至 ${res.config_path}）` : ""}。消费熔断保持开启。`
+        );
+      } catch (err) {
+        showConfigFeedback("err", `导入 config.toml 失败：${err.message}`);
+      }
+    });
+
+    // Save config button
     $("btn-cfg-save").addEventListener("click", async () => {
-      const keywords = $("cfg-win-keywords").value.split(",").map((s) => s.trim()).filter(Boolean);
       const payload = {
         confirm_disable_spend_guard: $("cfg-confirm-disable-spend").checked,
-        config: {
-          runtime: {
-            dry_run: $("cfg-dry-run").checked,
-            kill_switch_hotkey: $("cfg-kill-hotkey").value.trim() || "F12",
-            log_level: $("cfg-log-level").value,
-          },
-          window: {
-            title_keywords: keywords,
-            focus_guard: $("cfg-focus-guard").checked,
-            lock_resize: $("cfg-lock-resize").checked,
-            resize_preset: $("cfg-resize-preset").value,
-            black_screen_timeout_s: parseInt($("cfg-black-timeout").value, 10) || 30,
-            restart_wait_s: parseInt($("cfg-restart-wait").value, 10) || 0,
-          },
-          safety: {
-            spend_guard_enabled: $("cfg-spend-guard").checked,
-            allow_premium_spend: $("cfg-allow-spend").checked,
-            max_premium_spends_per_session: parseInt($("cfg-max-spends").value, 10) || 0,
-          },
-          task: {
-            mode: $("cfg-task-mode").value,
-            car_hunt_interval_min: parseInt($("cfg-carhunt-int").value, 10) || 0,
-            showroom_interval_min: parseInt($("cfg-showroom-int").value, 10) || 0,
-          },
-          mp2: {
-            slipstream_mode: $("cfg-mp2-slipstream").checked,
-          },
-          race: {
-            anti_spike_max_jump_per_sec: parseFloat($("cfg-anti-spike").value) || 24.0,
-            catchup_enabled: $("cfg-catchup").checked,
-            progress_stall_exit_s: parseInt($("cfg-stall-exit").value, 10) || 60,
-            max_race_duration_s: parseInt($("cfg-max-duration").value, 10) || 300,
-          },
-        },
+        config: collectConfigForm(),
       };
 
       try {
@@ -702,7 +1178,8 @@
           body: JSON.stringify(payload),
         });
         state.config = res.config;
-        $("cfg-confirm-disable-spend").checked = false;
+        populateConfigForm(res.config);
+        await refreshStatusQuietly();
         showConfigFeedback("ok", `配置已保存并热重载：${res.config_path}`);
       } catch (err) {
         showConfigFeedback("err", err.message);

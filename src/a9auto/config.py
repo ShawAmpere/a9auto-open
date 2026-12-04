@@ -78,7 +78,7 @@ def parse_feature_list(value: Any) -> list[str]:
     if value is None:
         return []
     if isinstance(value, str):
-        return [item.strip() for item in value.split(",") if item.strip()]
+        return [item.strip() for item in re.split(r"[,，\n]", value) if item.strip()]
     if isinstance(value, (list, tuple)):
         return [str(item).strip() for item in value if str(item).strip()]
     return []
@@ -171,6 +171,7 @@ class TaskConfig:
     special_hunt_interval_min: int = 0
     showroom_interval_min: int = 61
     spotlight_interval_min: int = 0
+    bounty_racing_interval_min: int = 0
     free_pack_interval_min: int = 182
     gp_pack_interval_min: int = 242
     sponsor_pack_interval_min: int = 182
@@ -223,6 +224,7 @@ class Mp3Config:
 @dataclass
 class CarHuntConfig:
     use_blue_tokens: bool = False
+    free_refuel: bool = False
     free_ticket_refill: bool = True
     page_feature: str = "EAR"
     car_features: list[str] = field(
@@ -242,6 +244,7 @@ class SpecialHuntConfig:
 
 @dataclass
 class SpotlightConfig:
+    stage: int = 1
     free_ticket_refill: bool = True
     garage_positions: list[tuple[int, int]] = field(default_factory=lambda: [(1, 3)])
     page_feature: str = ""
@@ -400,6 +403,9 @@ class AppConfig:
             spotlight_interval_min=_as_int(
                 task.get("spotlight_interval_min"), cfg.task.spotlight_interval_min
             ),
+            bounty_racing_interval_min=_as_int(
+                task.get("bounty_racing_interval_min"), cfg.task.bounty_racing_interval_min
+            ),
             free_pack_interval_min=_as_int(
                 task.get("free_pack_interval_min"), cfg.task.free_pack_interval_min
             ),
@@ -423,9 +429,15 @@ class AppConfig:
 
         extra = data.get("extra", {}) or {}
         schedule = extra.get("task_schedule", cfg.extra.task_schedule)
+        if isinstance(schedule, str):
+            parsed_schedule = [x.strip() for x in re.split(r"[,，\n]", schedule) if x.strip()]
+        elif isinstance(schedule, list):
+            parsed_schedule = [str(x).strip() for x in schedule if str(x).strip()]
+        else:
+            parsed_schedule = list(cfg.extra.task_schedule)
         cfg.extra = ExtraConfig(
             enabled=_as_bool(extra.get("enabled"), cfg.extra.enabled),
-            task_schedule=[str(x) for x in schedule] if isinstance(schedule, list) else list(cfg.extra.task_schedule),
+            task_schedule=parsed_schedule,
             time_limit_min=_as_int(extra.get("time_limit_min"), cfg.extra.time_limit_min),
             credit_claim_threshold=_as_int(
                 extra.get("credit_claim_threshold"), cfg.extra.credit_claim_threshold
@@ -471,6 +483,7 @@ class AppConfig:
         ch = data.get("carhunt", {}) or {}
         cfg.carhunt = CarHuntConfig(
             use_blue_tokens=_as_bool(ch.get("use_blue_tokens"), cfg.carhunt.use_blue_tokens),
+            free_refuel=_as_bool(ch.get("free_refuel"), cfg.carhunt.free_refuel),
             free_ticket_refill=_as_bool(
                 ch.get("free_ticket_refill"), cfg.carhunt.free_ticket_refill
             ),
@@ -496,6 +509,7 @@ class AppConfig:
 
         sl = data.get("spotlight", {}) or {}
         cfg.spotlight = SpotlightConfig(
+            stage=_as_int(sl.get("stage"), cfg.spotlight.stage),
             free_ticket_refill=_as_bool(
                 sl.get("free_ticket_refill"), cfg.spotlight.free_ticket_refill
             ),
@@ -596,6 +610,7 @@ def migrate_legacy_toml_dict(raw: dict[str, Any]) -> dict[str, Any]:
             "special_hunt_interval_min": _as_int(task.get("特殊寻车"), 0),
             "showroom_interval_min": _as_int(task.get("SHOWROOM"), 61),
             "spotlight_interval_min": _as_int(task.get("聚光灯"), 0),
+            "bounty_racing_interval_min": _as_int(task.get("赏金竞速"), 0),
             "free_pack_interval_min": _as_int(task.get("免费抽卡"), 182),
             "gp_pack_interval_min": _as_int(task.get("大奖赛抽卡"), 242),
             "sponsor_pack_interval_min": _as_int(task.get("赞助商包"), 182),
@@ -645,6 +660,7 @@ def migrate_legacy_toml_dict(raw: dict[str, Any]) -> dict[str, Any]:
     if carhunt:
         out["carhunt"] = {
             "use_blue_tokens": _as_bool(carhunt.get("蓝币寻车"), False),
+            "free_refuel": _as_bool(carhunt.get("免费补油"), False),
             "free_ticket_refill": _as_bool(carhunt.get("免费补票"), True),
             "page_feature": str(carhunt.get("feature", "")),
             "car_features": parse_feature_list(carhunt.get("车辆特征", "")),
@@ -664,6 +680,7 @@ def migrate_legacy_toml_dict(raw: dict[str, Any]) -> dict[str, Any]:
     sl = raw.get("spotlight", {}) or {}
     if sl:
         out["spotlight"] = {
+            "stage": _as_int(sl.get("STAGE"), 1),
             "free_ticket_refill": _as_bool(sl.get("免费补票"), True),
             "garage_positions": sl.get("车库位置", []),
             "page_feature": str(sl.get("feature", "")),

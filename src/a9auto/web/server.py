@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+import tomllib
 from typing import Any
 import webbrowser
 
@@ -31,7 +32,9 @@ from a9auto.config import (
     AppConfig,
     _deep_merge,
     _load_yaml_dict,
+    migrate_legacy_toml_dict,
     normalize_mode,
+    parse_legacy_toml,
     resolve_project_root,
     save_config,
 )
@@ -665,13 +668,35 @@ def create_app(
 
     # ---- Config management ----
 
+    def _reload_runtime_config(candidate_cfg: AppConfig, *, explicit_flag: bool = False) -> None:
+        reload_fn = getattr(rt, "reload_config", None)
+        if callable(reload_fn):
+            try:
+                try:
+                    reload_fn(candidate_cfg, explicit_spend_override=explicit_flag)
+                except TypeError:
+                    try:
+                        reload_fn(candidate_cfg)
+                    except TypeError:
+                        reload_fn()
+            except Exception as exc:
+                logger.warning("Runtime reload_config() failed: %s", exc)
+        elif hasattr(rt, "config"):
+            try:
+                setattr(rt, "config", candidate_cfg)
+            except Exception:
+                pass
+
     @app.get("/api/config")
     def api_get_config() -> dict[str, Any]:
         cfg_path = _get_config_path()
         cfg = _load_isolated_config(resolved_root, cfg_path) if cfg_path.is_file() else _get_config()
+        default_toml = (resolved_root / "config.toml").resolve()
         return {
             "config": cfg.to_dict(),
             "config_path": str(cfg_path),
+            "default_toml_path": str(default_toml),
+            "toml_exists": default_toml.is_file(),
             "window_presets": list(WINDOW_PRESETS.keys()),
         }
 
@@ -722,23 +747,104 @@ def create_app(
             )
 
         save_config(candidate_cfg, cfg_path)
-        reload_fn = getattr(rt, "reload_config", None)
-        if callable(reload_fn):
+        _reload_runtime_config(candidate_cfg, explicit_flag=explicit_flag)
+
+        return {
+            "ok": True,
+            "config": candidate_cfg.to_dict(),
+            "config_path": str(cfg_path),
+        }
+
+    @app.post("/api/config/import-toml")
+    def api_import_toml(
+        body: dict[str, Any] = Body(...),
+        confirm_disable_spend_guard: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        if not isinstance(body, Mapping):
+            raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
+
+        explicit_flag = bool(
+            confirm_disable_spend_guard
+            or body.get("confirm_disable_spend_guard") is True
+            or body.get("_confirm_disable_spend_guard") is True
+            or body.get("explicit_spend_guard_override") is True
+        )
+        should_save = bool(body.get("save", True))
+        raw_text = body.get("toml_text")
+        raw_path = body.get("path")
+
+        source_label = "toml_text"
+        if isinstance(raw_text, str) and raw_text.strip():
+            toml_content = raw_text
+        elif isinstance(raw_path, str) and raw_path.strip():
+            p = Path(raw_path.strip()).expanduser()
+            candidate = p if p.is_absolute() else (resolved_root / p)
+            if not candidate.is_file() and not p.is_absolute():
+                candidate = p.resolve()
+            if not candidate.is_file():
+                raise HTTPException(status_code=404, detail=f"TOML file not found: {raw_path}")
             try:
-                try:
-                    reload_fn(candidate_cfg, explicit_spend_override=explicit_flag)
-                except TypeError:
-                    try:
-                        reload_fn(candidate_cfg)
-                    except TypeError:
-                        reload_fn()
-            except Exception as exc:
-                logger.warning("Runtime reload_config() failed after saving %s: %s", cfg_path, exc)
-        elif hasattr(rt, "config"):
-            try:
-                setattr(rt, "config", candidate_cfg)
-            except Exception:
-                pass
+                toml_content = candidate.read_text(encoding="utf-8-sig")
+            except OSError as exc:
+                raise HTTPException(status_code=400, detail=f"Failed to read TOML file: {exc}") from exc
+            source_label = str(candidate.resolve())
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide either non-empty 'toml_text' or 'path' to a config.toml file.",
+            )
+
+        try:
+            parsed_toml = parse_legacy_toml(toml_content)
+        except (tomllib.TOMLDecodeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid config.toml syntax: {exc}") from exc
+
+        if not isinstance(parsed_toml, Mapping):
+            raise HTTPException(status_code=422, detail="Parsed TOML root must be a table/mapping.")
+
+        migrated = migrate_legacy_toml_dict(dict(parsed_toml))
+
+        cfg_path = _get_config_path()
+        current_cfg = _load_isolated_config(resolved_root, cfg_path) if cfg_path.is_file() else _get_config()
+        merged_dict = _deep_merge(current_cfg.to_dict(), migrated)
+
+        # Always preserve Spend Guard protection on legacy TOML import unless explicitly confirmed.
+        if not explicit_flag:
+            merged_dict["safety"] = {
+                "spend_guard_enabled": True,
+                "allow_premium_spend": False,
+                "max_premium_spends_per_session": 0,
+            }
+
+        try:
+            candidate_cfg = AppConfig.from_dict(merged_dict)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid migrated configuration: {exc}") from exc
+
+        if should_save:
+            save_config(candidate_cfg, cfg_path)
+        _reload_runtime_config(candidate_cfg, explicit_flag=explicit_flag)
+
+        return {
+            "ok": True,
+            "saved": should_save,
+            "source": source_label,
+            "config": candidate_cfg.to_dict(),
+            "config_path": str(cfg_path),
+        }
+
+    @app.post("/api/config/reset-defaults")
+    def api_reset_config_defaults() -> dict[str, Any]:
+        default_yaml = resolved_root / "data" / "config.default.yaml"
+        if default_yaml.is_file():
+            base_dict = _load_yaml_dict(default_yaml)
+        else:
+            base_dict = AppConfig().to_dict()
+
+        candidate_cfg = AppConfig.from_dict(base_dict)
+        cfg_path = _get_config_path()
+        save_config(candidate_cfg, cfg_path)
+        _reload_runtime_config(candidate_cfg, explicit_flag=False)
 
         return {
             "ok": True,

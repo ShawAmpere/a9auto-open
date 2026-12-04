@@ -427,3 +427,357 @@ def test_cli_serve_env_overrides_and_cli_precedence(
     ns_val = parser.parse_args(["validate-tracks"])
     assert ns_val.command == "validate-tracks"
     assert ns_val.func is cli.cmd_validate_tracks
+
+
+def test_web_config_full_roundtrip_all_sections_and_reset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import re
+    from a9auto.capture.window import GameWindow
+
+    monkeypatch.setattr(GameWindow, "find_window", lambda self, interactive=False: False)
+    root = _make_isolated_project(tmp_path)
+    rt = AutomationRuntime(
+        project_root=root,
+        config_path=root / "data" / "config.yaml",
+        backend=RecordingBackend(),
+        dry_run=True,
+        enable_kill_switch=False,
+        enable_focus_guard=False,
+        loop_interval_s=0.05,
+    )
+    app = create_app(runtime=rt, project_root=root, config_path=root / "data" / "config.yaml")
+
+    full_update = {
+        "runtime": {
+            "dry_run": False,
+            "kill_switch_hotkey": "F11",
+            "log_level": "DEBUG",
+            "data_dir": "data",
+            "logs_dir": "logs",
+            "web_host": "127.0.0.1",
+            "web_port": 8899,
+        },
+        "window": {
+            "title_keywords": ["Asphalt Legends", "狂野飙车9"],
+            "lock_resize": True,
+            "resize_preset": "1600x900",
+            "focus_guard": False,
+            "black_screen_timeout_s": 45,
+            "restart_wait_s": 15,
+            "custom_launch_path": r"C:\Games\Asphalt\Asphalt9.exe",
+        },
+        "safety": {
+            "spend_guard_enabled": True,
+            "allow_premium_spend": False,
+            "max_premium_spends_per_session": 0,
+        },
+        "race": {
+            "anti_spike_max_jump_per_sec": 28.5,
+            "anti_spike_confirm_frames": 3,
+            "catchup_enabled": False,
+            "catchup_max_gap": 4,
+            "progress_stall_exit_s": 75,
+            "max_race_duration_s": 240,
+        },
+        "task": {
+            "mode": "mp3",
+            "car_hunt_interval_min": 55,
+            "special_hunt_interval_min": 70,
+            "showroom_interval_min": 65,
+            "spotlight_interval_min": 80,
+            "bounty_racing_interval_min": 90,
+            "free_pack_interval_min": 190,
+            "gp_pack_interval_min": 250,
+            "sponsor_pack_interval_min": 195,
+            "vip_pack_interval_min": 200,
+            "daily_claim_interval_min": 210,
+            "restart_interval_min": 180,
+            "clash_enabled": True,
+        },
+        "extra": {
+            "enabled": True,
+            "task_schedule": ["重启", "SHOWROOM-3", "多人三-4"],
+            "time_limit_min": 120,
+            "credit_claim_threshold": 50000,
+            "showroom_stage_lock": 3,
+            "mp3_fallback_mode": "career",
+            "kicked_pause_min": 12,
+        },
+        "mp1": {"car_features": []},
+        "mp2": {"slipstream_mode": False, "car_features": ["718", "911"]},
+        "mp3": {
+            "garage_positions": [[1, 1], [1, 6], [2, 3], [3, 2]],
+            "free_refuel": True,
+        },
+        "carhunt": {
+            "use_blue_tokens": True,
+            "free_refuel": True,
+            "free_ticket_refill": False,
+            "page_feature": "HUNT_KEY",
+            "car_features": ["ELISE", "DS"],
+            "track_name": "GRAVEL GROOVES",
+        },
+        "special_hunt": {
+            "stage": 4,
+            "use_blue_tokens": False,
+            "free_ticket_refill": False,
+            "page_feature": "SH_FEAT",
+            "track_name": "SCOTLAND",
+        },
+        "spotlight": {
+            "stage": 3,
+            "free_ticket_refill": False,
+            "garage_positions": [[1, 2], [2, 5]],
+            "page_feature": "SPOT_KEY",
+        },
+        "showroom": {
+            "stage": 5,
+            "free_refuel": False,
+            "free_ticket_refill": False,
+            "garage_positions": [[2, 1], [2, 6]],
+        },
+        "career": {
+            "chapter_position": 4,
+            "car_features": ["VIPER", "H2S"],
+        },
+        "custom": {
+            "position": 3,
+            "event_type": "special",
+            "page_feature": "CUST_FEAT",
+            "car_features": ["IMOLA"],
+            "track_name": "ROME",
+        },
+    }
+
+    try:
+        with TestClient(app) as client:
+            # Verify HTML contains all mode cards, segmented controls, and garage grids
+            html = client.get("/").text
+            for marker in (
+                "使用页面配置 (config.yaml)",
+                "使用 config.toml 文件配置",
+                "cfg-mode-segment",
+                "garage-grid-mp3",
+                "garage-grid-spotlight",
+                "garage-grid-showroom",
+                'data-mode-card="mp1"',
+                'data-mode-card="mp2"',
+                'data-mode-card="mp3"',
+                'data-mode-card="carhunt"',
+                'data-mode-card="special_hunt"',
+                'data-mode-card="spotlight"',
+                'data-mode-card="showroom"',
+                'data-mode-card="career"',
+                'data-mode-card="custom"',
+                'data-mode-card="extra"',
+                "赏金竞速",
+                "擂台 (每周四 17:55)",
+            ):
+                assert marker in html, f"Missing UI marker in index.html: {marker}"
+
+            # Verify every static $("...") ID referenced in app.js exists in index.html
+            js_text = client.get("/static/app.js").text
+            referenced_ids = set(re.findall(r'\$\("([a-zA-Z0-9_-]+)"\)', js_text))
+            html_ids = set(re.findall(r'id="([a-zA-Z0-9_-]+)"', html))
+            missing_ids = sorted(referenced_ids - html_ids)
+            assert not missing_ids, f"app.js references missing HTML IDs: {missing_ids}"
+
+            # Full PUT -> GET round-trip across all 15 sections
+            put_resp = client.put("/api/config", json={"config": full_update})
+            assert put_resp.status_code == 200, put_resp.text
+            assert put_resp.json()["ok"] is True
+
+            get_resp = client.get("/api/config")
+            assert get_resp.status_code == 200
+            persisted = get_resp.json()["config"]
+
+            for section, expected in full_update.items():
+                assert persisted[section] == expected, f"Mismatch in section '{section}': {persisted[section]} != {expected}"
+
+            # Reset defaults restores config.default.yaml cleanly
+            reset_resp = client.post("/api/config/reset-defaults")
+            assert reset_resp.status_code == 200
+            reset_cfg = reset_resp.json()["config"]
+            assert reset_cfg["task"]["mode"] == "mp2"
+            assert reset_cfg["task"]["bounty_racing_interval_min"] == 0
+            assert reset_cfg["carhunt"]["free_refuel"] is False
+            assert reset_cfg["spotlight"]["stage"] == 1
+            assert reset_cfg["safety"]["spend_guard_enabled"] is True
+            assert reset_cfg["safety"]["allow_premium_spend"] is False
+    finally:
+        rt.close()
+
+
+def test_web_config_import_toml_text_file_and_spend_guard(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from a9auto.capture.window import GameWindow
+
+    monkeypatch.setattr(GameWindow, "find_window", lambda self, interactive=False: False)
+    root = _make_isolated_project(tmp_path)
+    rt = AutomationRuntime(
+        project_root=root,
+        config_path=root / "data" / "config.yaml",
+        backend=RecordingBackend(),
+        dry_run=True,
+        enable_kill_switch=False,
+        enable_focus_guard=False,
+        loop_interval_s=0.05,
+    )
+    app = create_app(runtime=rt, project_root=root, config_path=root / "data" / "config.yaml")
+
+    legacy_toml = """
+[task]
+模式 = "多人三"
+寻车 = 45
+特殊寻车 = 75
+SHOWROOM = 50
+聚光灯 = 90
+赏金竞速 = 120
+免费抽卡 = 185
+大奖赛抽卡 = 245
+赞助商包 = 186
+VIP包 = 187
+每日领取 = 188
+重启 = 60
+擂台 = true
+
+[extra]
+是否启用 = true
+任务调度 = ["重启", "多人三-3"]
+任务时间上限 = 95
+金币领取门槛 = 12000
+SHOWROOM阶段 = 2
+多三备选任务 = "生涯"
+顶号暂停 = 8
+黑屏超时 = 40
+重启等待时间 = 14
+自定义启动路径 = "D:/Games/Asphalt.exe"
+
+[mp1]
+feature = "718, 911"
+
+[mp2]
+滑流模式 = false
+车辆特征 = "H2S, VIPER"
+
+[mp3]
+车库位置 = [[1, 1], [1, 4], [2, 6]]
+免费补油 = true
+
+[carhunt]
+蓝币寻车 = true
+免费补油 = true
+免费补票 = false
+feature = "KEY_CH"
+车辆特征 = "ELISE, 370ZNIS"
+赛道名称 = "GRAVEL GROOVES"
+
+[special_hunt]
+STAGE = 5
+蓝币寻车 = true
+免费补票 = false
+feature = "KEY_SH"
+赛道名称 = "ROME"
+
+[spotlight]
+STAGE = 4
+免费补票 = false
+车库位置 = [[1, 2], [2, 3]]
+feature = "KEY_SL"
+
+[showroom]
+STAGE = 3
+免费补油 = false
+免费补票 = false
+车库位置 = [[1, 5], [2, 2]]
+
+[career]
+位置 = 2
+车辆特征 = "DS, ELISE"
+
+[custom]
+位置 = 4
+活动 = "特殊"
+feature = "KEY_CU"
+车辆特征 = "IMOLA"
+赛道名称 = "CAIRO"
+
+[safety]
+spend_guard_enabled = false
+allow_premium_spend = true
+"""
+
+    try:
+        with TestClient(app) as client:
+            # Validation errors
+            assert client.post("/api/config/import-toml", json={}).status_code == 400
+            assert client.post("/api/config/import-toml", json={"path": "nonexistent.toml"}).status_code == 404
+            assert client.post("/api/config/import-toml", json={"toml_text": "[broken\n=="}).status_code == 422
+
+            # 1. Import from inline toml_text
+            resp = client.post(
+                "/api/config/import-toml",
+                json={"toml_text": legacy_toml, "save": True},
+            )
+            assert resp.status_code == 200, resp.text
+            data = resp.json()
+            assert data["ok"] is True
+            assert data["saved"] is True
+            cfg = data["config"]
+
+            assert cfg["task"]["mode"] == "mp3"
+            assert cfg["task"]["car_hunt_interval_min"] == 45
+            assert cfg["task"]["bounty_racing_interval_min"] == 120
+            assert cfg["task"]["clash_enabled"] is True
+            assert cfg["extra"]["enabled"] is True
+            assert cfg["extra"]["task_schedule"] == ["重启", "多人三-3"]
+            assert cfg["extra"]["mp3_fallback_mode"] == "career"
+            assert cfg["window"]["black_screen_timeout_s"] == 40
+            assert cfg["window"]["restart_wait_s"] == 14
+            assert cfg["window"]["custom_launch_path"] == "D:/Games/Asphalt.exe"
+            assert cfg["mp1"]["car_features"] == ["718", "911"]
+            assert cfg["mp2"]["slipstream_mode"] is False
+            assert cfg["mp3"]["garage_positions"] == [[1, 1], [1, 4], [2, 6]]
+            assert cfg["mp3"]["free_refuel"] is True
+            assert cfg["carhunt"]["use_blue_tokens"] is True
+            assert cfg["carhunt"]["free_refuel"] is True
+            assert cfg["carhunt"]["page_feature"] == "KEY_CH"
+            assert cfg["special_hunt"]["stage"] == 5
+            assert cfg["spotlight"]["stage"] == 4
+            assert cfg["spotlight"]["garage_positions"] == [[1, 2], [2, 3]]
+            assert cfg["showroom"]["stage"] == 3
+            assert cfg["showroom"]["garage_positions"] == [[1, 5], [2, 2]]
+            assert cfg["career"]["chapter_position"] == 2
+            assert cfg["custom"]["event_type"] == "special"
+            assert cfg["custom"]["position"] == 4
+
+            # SpendGuard MUST stay protected despite 蓝币寻车=true and tampered [safety]
+            assert cfg["safety"]["spend_guard_enabled"] is True
+            assert cfg["safety"]["allow_premium_spend"] is False
+            assert cfg["safety"]["max_premium_spends_per_session"] == 0
+            assert rt.config.safety.spend_guard_enabled is True
+            assert rt.config.safety.allow_premium_spend is False
+
+            # 2. Import from file path
+            toml_file = root / "config.toml"
+            toml_file.write_text(
+                '[task]\n模式 = "生涯"\n赏金竞速 = 33\n[carhunt]\n免费补油 = true\n',
+                encoding="utf-8",
+            )
+            resp_file = client.post(
+                "/api/config/import-toml",
+                json={"path": "config.toml", "save": True},
+            )
+            assert resp_file.status_code == 200, resp_file.text
+            cfg2 = resp_file.json()["config"]
+            assert cfg2["task"]["mode"] == "career"
+            assert cfg2["task"]["bounty_racing_interval_min"] == 33
+            assert cfg2["carhunt"]["free_refuel"] is True
+            assert cfg2["safety"]["spend_guard_enabled"] is True
+            assert cfg2["safety"]["allow_premium_spend"] is False
+    finally:
+        rt.close()

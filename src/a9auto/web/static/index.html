@@ -287,78 +287,354 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2>配置文件编辑</h2>
+            <h2>配置文件编辑 (全参数 1:1 控制台)</h2>
             <p id="config-path-label" class="subtitle">路径: data/config.yaml</p>
           </div>
           <div class="inline-controls">
-            <button id="btn-cfg-reload" class="btn btn-sm btn-outline">↻ 重新加载</button>
-            <button id="btn-cfg-save" class="btn btn-sm btn-primary">💾 保存配置</button>
+            <button type="button" id="btn-cfg-reset" class="btn btn-sm btn-outline">↺ 恢复默认</button>
+            <button type="button" id="btn-cfg-reload" class="btn btn-sm btn-outline">↻ 重新加载</button>
+            <button type="button" id="btn-cfg-save" class="btn btn-sm btn-primary">💾 保存配置并热重载</button>
           </div>
         </div>
 
         <div id="config-feedback" class="alert hidden"></div>
 
-        <form id="config-form" class="config-grid">
-          <fieldset class="config-section">
-            <legend>运行参数 (runtime)</legend>
-            <label class="form-row"><span>默认 Dry-Run 空跑</span><input type="checkbox" id="cfg-dry-run" /></label>
-            <label class="form-row"><span>紧急停机热键</span><input type="text" id="cfg-kill-hotkey" class="input-sm" /></label>
-            <label class="form-row"><span>日志级别</span>
-              <select id="cfg-log-level" class="input-sm">
-                <option value="DEBUG">DEBUG</option>
-                <option value="INFO">INFO</option>
-                <option value="WARNING">WARNING</option>
-                <option value="ERROR">ERROR</option>
-              </select>
+        <!-- 配置方式 & 主模式分段栏 -->
+        <div class="cfg-toolbar-grid">
+          <div class="cfg-toolbar-block">
+            <span class="cfg-toolbar-label">配置方式</span>
+            <div class="segmented-control" id="cfg-source-segment" role="group" aria-label="配置方式">
+              <button type="button" class="seg-btn active" data-cfg-source="yaml">使用页面配置 (config.yaml)</button>
+              <button type="button" class="seg-btn" data-cfg-source="toml">使用 config.toml 文件配置</button>
+            </div>
+          </div>
+
+          <div class="cfg-toolbar-block">
+            <span class="cfg-toolbar-label">主运行模式 (task.mode)</span>
+            <div class="segmented-control" id="cfg-mode-segment" role="group" aria-label="主运行模式">
+              <button type="button" class="seg-btn" data-mode="mp1">多人一</button>
+              <button type="button" class="seg-btn active" data-mode="mp2">多人二</button>
+              <button type="button" class="seg-btn" data-mode="mp3">多人三</button>
+              <button type="button" class="seg-btn" data-mode="custom">自定义</button>
+              <button type="button" class="seg-btn" data-mode="career">生涯</button>
+            </div>
+            <select id="cfg-task-mode" class="hidden" aria-hidden="true">
+              <option value="mp1">mp1 (多人一)</option>
+              <option value="mp2">mp2 (多人二)</option>
+              <option value="mp3">mp3 (多人三)</option>
+              <option value="custom">custom (自定义)</option>
+              <option value="career">career (生涯)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- config.toml 导入面板 -->
+        <div id="cfg-toml-panel" class="toml-import-panel hidden">
+          <div class="toml-import-header">
+            <strong>旧版 config.toml 导入与迁移</strong>
+            <span class="badge badge-ok">消费熔断自动保护</span>
+          </div>
+          <p class="subtitle">可指定本机 <code>config.toml</code> 路径，或直接粘贴 TOML 内容（支持中文键名）。导入后将安全迁移到 <code>AppConfig</code> 并热重载运行时。</p>
+          <div class="toml-path-row">
+            <label for="cfg-toml-path">文件路径</label>
+            <input type="text" id="cfg-toml-path" class="input" placeholder="例如: config.toml 或 D:\a9auto-open\config.toml" />
+          </div>
+          <div class="toml-text-row">
+            <label for="cfg-toml-text">或直接粘贴 config.toml 内容（若填写则优先于上方路径）</label>
+            <textarea id="cfg-toml-text" class="input cfg-textarea mono-input" rows="5" placeholder="[task]&#10;模式 = &quot;多人二&quot;&#10;寻车 = 61&#10;SHOWROOM = 61"></textarea>
+          </div>
+          <div class="toml-actions-row">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="cfg-toml-save-yaml" checked /> 导入后同时保存到当前 config.yaml
             </label>
+            <button type="button" id="btn-cfg-import-toml" class="btn btn-sm btn-primary">📥 立即加载并应用 config.toml</button>
+          </div>
+        </div>
+
+        <form id="config-form">
+          <!-- 周期任务开关与执行间隔 -->
+          <fieldset class="config-section periodic-section">
+            <legend>周期任务勾选与间隔 (task · 单位: 分钟, 0 = 关闭)</legend>
+            <div class="periodic-tasks-grid">
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-carhunt" data-int-target="cfg-carhunt-int" data-default-min="61" /><span>寻车</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-carhunt-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-special-hunt" data-int-target="cfg-special-hunt-int" data-default-min="61" /><span>特殊寻车</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-special-hunt-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-showroom" data-int-target="cfg-showroom-int" data-default-min="61" /><span>SHOWROOM</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-showroom-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-spotlight" data-int-target="cfg-spotlight-int" data-default-min="61" /><span>聚光灯</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-spotlight-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-bounty" data-int-target="cfg-bounty-int" data-default-min="61" /><span>赏金竞速</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-bounty-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-free-pack" data-int-target="cfg-free-pack-int" data-default-min="182" /><span>免费抽卡</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-free-pack-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-gp-pack" data-int-target="cfg-gp-pack-int" data-default-min="242" /><span>大奖赛抽卡</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-gp-pack-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-sponsor-pack" data-int-target="cfg-sponsor-pack-int" data-default-min="182" /><span>赞助商包</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-sponsor-pack-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-vip-pack" data-int-target="cfg-vip-pack-int" data-default-min="182" /><span>VIP包</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-vip-pack-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-daily-claim" data-int-target="cfg-daily-claim-int" data-default-min="182" /><span>每日领取</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-daily-claim-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item">
+                <label class="periodic-check"><input type="checkbox" id="cfg-chk-restart" data-int-target="cfg-restart-int" data-default-min="180" /><span>重启</span></label>
+                <div class="periodic-input-wrap"><input type="number" id="cfg-restart-int" class="input-xs" min="0" /><span>分</span></div>
+              </div>
+              <div class="periodic-item periodic-item-clash">
+                <label class="periodic-check"><input type="checkbox" id="cfg-clash-enabled" /><span>擂台 (每周四 17:55)</span></label>
+              </div>
+            </div>
           </fieldset>
 
-          <fieldset class="config-section">
-            <legend>窗口与焦点守卫 (window)</legend>
-            <label class="form-row"><span>窗口标题关键字 (逗号分隔)</span><input type="text" id="cfg-win-keywords" class="input-sm" /></label>
-            <label class="form-row"><span>前台焦点守卫 (失焦即释放)</span><input type="checkbox" id="cfg-focus-guard" /></label>
-            <label class="form-row"><span>锁定客户区尺寸</span><input type="checkbox" id="cfg-lock-resize" /></label>
-            <label class="form-row"><span>16:9 尺寸预设</span>
-              <select id="cfg-resize-preset" class="input-sm">
-                <option value="1280x720">1280x720</option>
-                <option value="1600x900">1600x900</option>
-                <option value="1920x1080">1920x1080</option>
-              </select>
-            </label>
-            <label class="form-row"><span>黑屏超时 (秒)</span><input type="number" id="cfg-black-timeout" class="input-sm" min="1" /></label>
-            <label class="form-row"><span>重启等待 (秒)</span><input type="number" id="cfg-restart-wait" class="input-sm" min="0" /></label>
-          </fieldset>
+          <!-- 各模式专属配置 -->
+          <div class="cfg-group-title">各模式专属配置</div>
+          <div class="config-grid">
+            <!-- 多人一 -->
+            <fieldset class="config-section mode-card" data-mode-card="mp1">
+              <legend>多人一 (mp1)</legend>
+              <label class="form-col">
+                <span>车辆特征</span>
+                <textarea id="cfg-mp1-cars" class="input cfg-textarea" rows="3" placeholder="例如: IMOLA, TEAM, STRA"></textarea>
+              </label>
+              <p class="field-hint-accent">为空默认按段位倒序选车，多车用英文逗号隔开，如 718,911</p>
+            </fieldset>
 
-          <fieldset class="config-section danger-section">
-            <legend>安全与消费熔断 (safety)</legend>
-            <label class="form-row"><span>启用消费熔断 (Spend Guard)</span><input type="checkbox" id="cfg-spend-guard" /></label>
-            <label class="form-row"><span>允许高级货币/蓝币消费</span><input type="checkbox" id="cfg-allow-spend" /></label>
-            <label class="form-row"><span>单次会话最大消费次数</span><input type="number" id="cfg-max-spends" class="input-sm" min="0" /></label>
-            <label class="form-row danger-confirm">
-              <input type="checkbox" id="cfg-confirm-disable-spend" />
-              <span>显式确认：仅在勾选此项后才允许关闭 Spend Guard 或开启高级货币消费</span>
-            </label>
-          </fieldset>
+            <!-- 多人二 -->
+            <fieldset class="config-section mode-card" data-mode-card="mp2">
+              <legend>多人二 (mp2)</legend>
+              <label class="form-row"><span>滑流模式 (自动补喷)</span><input type="checkbox" id="cfg-mp2-slipstream" /></label>
+              <label class="form-col">
+                <span>车辆特征</span>
+                <textarea id="cfg-mp2-cars" class="input cfg-textarea" rows="2" placeholder="例如: 370ZNIS, INDIV, VIPER, H2S"></textarea>
+              </label>
+            </fieldset>
 
-          <fieldset class="config-section">
-            <legend>任务与比赛参数 (task / race)</legend>
-            <label class="form-row"><span>主运行模式</span>
-              <select id="cfg-task-mode" class="input-sm">
-                <option value="mp1">mp1 (多人一)</option>
-                <option value="mp2">mp2 (多人二)</option>
-                <option value="mp3">mp3 (多人三)</option>
-                <option value="custom">custom (自定义)</option>
-                <option value="career">career (生涯)</option>
-              </select>
-            </label>
-            <label class="form-row"><span>MP2 滑流补喷模式</span><input type="checkbox" id="cfg-mp2-slipstream" /></label>
-            <label class="form-row"><span>寻车间隔 (分钟, 0关闭)</span><input type="number" id="cfg-carhunt-int" class="input-sm" min="0" /></label>
-            <label class="form-row"><span>Showroom 间隔 (分钟)</span><input type="number" id="cfg-showroom-int" class="input-sm" min="0" /></label>
-            <label class="form-row"><span>反跳变最大增速 (%/s)</span><input type="number" step="0.5" id="cfg-anti-spike" class="input-sm" min="1" /></label>
-            <label class="form-row"><span>小跨度补触发</span><input type="checkbox" id="cfg-catchup" /></label>
-            <label class="form-row"><span>进度停滞退出 (秒)</span><input type="number" id="cfg-stall-exit" class="input-sm" min="10" /></label>
-            <label class="form-row"><span>单局最长耗时 (秒)</span><input type="number" id="cfg-max-duration" class="input-sm" min="30" /></label>
-          </fieldset>
+            <!-- 多人三 -->
+            <fieldset class="config-section mode-card" data-mode-card="mp3">
+              <legend>多人三 (mp3)</legend>
+              <label class="form-row"><span>免费补油</span><input type="checkbox" id="cfg-mp3-free-refuel" /></label>
+              <div class="garage-widget" data-garage-key="mp3">
+                <div class="garage-header">
+                  <span>车库位置 (row1 / row2 · 按点击顺序切换)</span>
+                  <button type="button" class="btn-link" data-garage-clear="mp3">清空</button>
+                </div>
+                <div id="garage-grid-mp3" class="garage-matrix"></div>
+                <div class="garage-preview-row">
+                  <input type="text" id="garage-json-mp3" class="input-sm garage-json-input" placeholder="[[1,1],[1,2]]" title="支持自定义第 3 行及以上坐标，如 [[1,1],[3,2]]" />
+                </div>
+                <div id="garage-extra-mp3" class="garage-extra-note hidden"></div>
+              </div>
+            </fieldset>
+
+            <!-- 寻车 -->
+            <fieldset class="config-section mode-card" data-mode-card="carhunt">
+              <legend>寻车 (carhunt)</legend>
+              <label class="form-row">
+                <span>蓝币寻车 <em class="spend-tag">受消费熔断保护</em></span>
+                <input type="checkbox" id="cfg-carhunt-blue-tokens" />
+              </label>
+              <label class="form-row"><span>免费补油</span><input type="checkbox" id="cfg-carhunt-free-refuel" /></label>
+              <label class="form-row"><span>免费补票</span><input type="checkbox" id="cfg-carhunt-free-ticket" /></label>
+              <label class="form-row"><span>页面特征</span><input type="text" id="cfg-carhunt-page-feature" class="input-sm" placeholder="例如: EAR" /></label>
+              <label class="form-col">
+                <span>车辆特征</span>
+                <textarea id="cfg-carhunt-cars" class="input cfg-textarea" rows="2" placeholder="例如: 370ZNIS, INDIV, VIPER, H2S"></textarea>
+              </label>
+              <label class="form-row"><span>赛道名称 (留空自动识别)</span><input type="text" id="cfg-carhunt-track-name" class="input-sm" placeholder="留空自动识别" /></label>
+            </fieldset>
+
+            <!-- 特殊寻车 -->
+            <fieldset class="config-section mode-card" data-mode-card="special_hunt">
+              <legend>特殊寻车 (special_hunt)</legend>
+              <label class="form-row"><span>STAGE</span><input type="number" id="cfg-special-hunt-stage" class="input-sm" min="1" max="30" /></label>
+              <label class="form-row">
+                <span>蓝币寻车 <em class="spend-tag">受消费熔断保护</em></span>
+                <input type="checkbox" id="cfg-special-hunt-blue-tokens" />
+              </label>
+              <label class="form-row"><span>免费补票</span><input type="checkbox" id="cfg-special-hunt-free-ticket" /></label>
+              <label class="form-row"><span>页面特征</span><input type="text" id="cfg-special-hunt-page-feature" class="input-sm" placeholder="留空使用默认识别" /></label>
+              <label class="form-row"><span>赛道名称 (留空自动识别)</span><input type="text" id="cfg-special-hunt-track-name" class="input-sm" placeholder="留空自动识别" /></label>
+            </fieldset>
+
+            <!-- 聚光灯 -->
+            <fieldset class="config-section mode-card" data-mode-card="spotlight">
+              <legend>聚光灯 (spotlight)</legend>
+              <label class="form-row"><span>STAGE</span><input type="number" id="cfg-spotlight-stage" class="input-sm" min="1" max="30" /></label>
+              <label class="form-row"><span>免费补票</span><input type="checkbox" id="cfg-spotlight-free-ticket" /></label>
+              <label class="form-row"><span>页面特征</span><input type="text" id="cfg-spotlight-page-feature" class="input-sm" placeholder="留空使用默认识别" /></label>
+              <div class="garage-widget" data-garage-key="spotlight">
+                <div class="garage-header">
+                  <span>车库位置 (row1 / row2)</span>
+                  <button type="button" class="btn-link" data-garage-clear="spotlight">清空</button>
+                </div>
+                <div id="garage-grid-spotlight" class="garage-matrix"></div>
+                <div class="garage-preview-row">
+                  <input type="text" id="garage-json-spotlight" class="input-sm garage-json-input" placeholder="[[1,3]]" title="支持自定义第 3 行及以上坐标" />
+                </div>
+                <div id="garage-extra-spotlight" class="garage-extra-note hidden"></div>
+              </div>
+            </fieldset>
+
+            <!-- SHOWROOM -->
+            <fieldset class="config-section mode-card" data-mode-card="showroom">
+              <legend>SHOWROOM (showroom)</legend>
+              <label class="form-row"><span>STAGE</span><input type="number" id="cfg-showroom-stage" class="input-sm" min="1" max="30" /></label>
+              <label class="form-row"><span>免费补油</span><input type="checkbox" id="cfg-showroom-free-refuel" /></label>
+              <label class="form-row"><span>免费补票</span><input type="checkbox" id="cfg-showroom-free-ticket" /></label>
+              <div class="garage-widget" data-garage-key="showroom">
+                <div class="garage-header">
+                  <span>车库位置 (row1 / row2)</span>
+                  <button type="button" class="btn-link" data-garage-clear="showroom">清空</button>
+                </div>
+                <div id="garage-grid-showroom" class="garage-matrix"></div>
+                <div class="garage-preview-row">
+                  <input type="text" id="garage-json-showroom" class="input-sm garage-json-input" placeholder="[]" title="支持自定义第 3 行及以上坐标" />
+                </div>
+                <div id="garage-extra-showroom" class="garage-extra-note hidden"></div>
+              </div>
+            </fieldset>
+
+            <!-- 生涯 -->
+            <fieldset class="config-section mode-card" data-mode-card="career">
+              <legend>生涯 (career)</legend>
+              <div class="form-row">
+                <span>章节位置</span>
+                <div class="inline-controls">
+                  <input type="number" id="cfg-career-chapter" class="input-xs" min="1" max="20" />
+                  <button type="button" class="chip-btn" data-career-preset="1">1</button>
+                  <button type="button" class="chip-btn" data-career-preset="2">2</button>
+                  <button type="button" class="chip-btn" data-career-preset="4">4</button>
+                  <button type="button" class="chip-btn" data-career-preset="6">6</button>
+                </div>
+              </div>
+              <label class="form-col">
+                <span>车辆特征</span>
+                <textarea id="cfg-career-cars" class="input cfg-textarea" rows="2" placeholder="例如: 370ZNIS, INDIV, VIPER, H2S"></textarea>
+              </label>
+            </fieldset>
+
+            <!-- 自定义 -->
+            <fieldset class="config-section mode-card" data-mode-card="custom">
+              <legend>自定义 (custom)</legend>
+              <label class="form-row"><span>活动类型</span>
+                <select id="cfg-custom-event-type" class="input-sm">
+                  <option value="daily">每日 (daily)</option>
+                  <option value="special">特殊 (special)</option>
+                </select>
+              </label>
+              <label class="form-row"><span>活动位置</span><input type="number" id="cfg-custom-position" class="input-sm" min="1" max="50" /></label>
+              <label class="form-row"><span>页面特征</span><input type="text" id="cfg-custom-page-feature" class="input-sm" placeholder="页面关键字" /></label>
+              <label class="form-col">
+                <span>车辆特征</span>
+                <textarea id="cfg-custom-cars" class="input cfg-textarea" rows="2" placeholder="例如: 370ZNIS, INDIV, VIPER, H2S"></textarea>
+              </label>
+              <label class="form-row"><span>赛道名称 (留空自动识别)</span><input type="text" id="cfg-custom-track-name" class="input-sm" placeholder="留空自动识别" /></label>
+            </fieldset>
+
+            <!-- 高级配置 -->
+            <fieldset class="config-section mode-card" data-mode-card="extra">
+              <legend>高级配置 (extra)</legend>
+              <label class="form-row"><span>启用进阶任务调度</span><input type="checkbox" id="cfg-extra-enabled" /></label>
+              <label class="form-col">
+                <span>任务调度序列 (逗号分隔)</span>
+                <textarea id="cfg-extra-schedule" class="input cfg-textarea" rows="2" placeholder="重启, SHOWROOM-2, 多人二-2"></textarea>
+              </label>
+              <label class="form-row"><span>任务时间上限 (分钟, 0关闭)</span><input type="number" id="cfg-extra-time-limit" class="input-sm" min="0" /></label>
+              <label class="form-row"><span>金币领取门槛 (0默认)</span><input type="number" id="cfg-extra-credit-threshold" class="input-sm" min="0" /></label>
+              <label class="form-row"><span>SHOWROOM 锁定阶段 (0关闭)</span><input type="number" id="cfg-extra-showroom-lock" class="input-sm" min="0" /></label>
+              <label class="form-row"><span>多三备选任务</span>
+                <select id="cfg-extra-mp3-fallback" class="input-sm">
+                  <option value="mp1">mp1 (多人一)</option>
+                  <option value="mp2">mp2 (多人二)</option>
+                  <option value="career">career (生涯)</option>
+                </select>
+              </label>
+              <label class="form-row"><span>顶号暂停 (分钟, 0不暂停)</span><input type="number" id="cfg-extra-kicked-pause" class="input-sm" min="0" /></label>
+            </fieldset>
+          </div>
+
+          <!-- 系统、引擎与安全参数 -->
+          <div class="cfg-group-title">系统、引擎与安全参数</div>
+          <div class="config-grid">
+            <fieldset class="config-section">
+              <legend>运行参数 (runtime)</legend>
+              <label class="form-row"><span>默认 Dry-Run 空跑</span><input type="checkbox" id="cfg-dry-run" /></label>
+              <label class="form-row"><span>紧急停机热键</span><input type="text" id="cfg-kill-hotkey" class="input-sm" /></label>
+              <label class="form-row"><span>日志级别</span>
+                <select id="cfg-log-level" class="input-sm">
+                  <option value="DEBUG">DEBUG</option>
+                  <option value="INFO">INFO</option>
+                  <option value="WARNING">WARNING</option>
+                  <option value="ERROR">ERROR</option>
+                </select>
+              </label>
+              <label class="form-row"><span>数据目录 (data_dir)</span><input type="text" id="cfg-data-dir" class="input-sm" /></label>
+              <label class="form-row"><span>日志目录 (logs_dir)</span><input type="text" id="cfg-logs-dir" class="input-sm" /></label>
+              <label class="form-row"><span>Web 监听地址</span><input type="text" id="cfg-web-host" class="input-sm" /></label>
+              <label class="form-row"><span>Web 监听端口</span><input type="number" id="cfg-web-port" class="input-sm" min="1" max="65535" /></label>
+            </fieldset>
+
+            <fieldset class="config-section">
+              <legend>窗口与焦点守卫 (window)</legend>
+              <label class="form-row"><span>窗口标题关键字 (逗号分隔)</span><input type="text" id="cfg-win-keywords" class="input-sm" /></label>
+              <label class="form-row"><span>前台焦点守卫 (失焦即释放)</span><input type="checkbox" id="cfg-focus-guard" /></label>
+              <label class="form-row"><span>锁定客户区尺寸</span><input type="checkbox" id="cfg-lock-resize" /></label>
+              <label class="form-row"><span>16:9 尺寸预设</span>
+                <select id="cfg-resize-preset" class="input-sm">
+                  <option value="1280x720">1280x720</option>
+                  <option value="1600x900">1600x900</option>
+                  <option value="1920x1080">1920x1080</option>
+                </select>
+              </label>
+              <label class="form-row"><span>黑屏超时 (秒)</span><input type="number" id="cfg-black-timeout" class="input-sm" min="1" /></label>
+              <label class="form-row"><span>重启等待 (秒)</span><input type="number" id="cfg-restart-wait" class="input-sm" min="0" /></label>
+              <label class="form-col">
+                <span>自定义游戏启动路径 (Steam exe 或 Xbox AppUserModelId)</span>
+                <input type="text" id="cfg-custom-launch-path" class="input" placeholder="留空使用默认启动方式" />
+              </label>
+            </fieldset>
+
+            <fieldset class="config-section danger-section">
+              <legend>安全与消费熔断 (safety)</legend>
+              <label class="form-row"><span>启用消费熔断 (Spend Guard)</span><input type="checkbox" id="cfg-spend-guard" /></label>
+              <label class="form-row"><span>允许高级货币/蓝币消费</span><input type="checkbox" id="cfg-allow-spend" /></label>
+              <label class="form-row"><span>单次会话最大消费次数</span><input type="number" id="cfg-max-spends" class="input-sm" min="0" /></label>
+              <label class="form-row danger-confirm">
+                <input type="checkbox" id="cfg-confirm-disable-spend" />
+                <span>显式确认：仅在勾选此项后才允许关闭 Spend Guard 或开启高级货币消费</span>
+              </label>
+            </fieldset>
+
+            <fieldset class="config-section">
+              <legend>局内比赛参数 (race)</legend>
+              <label class="form-row"><span>反跳变最大增速 (%/s)</span><input type="number" step="0.5" id="cfg-anti-spike" class="input-sm" min="1" /></label>
+              <label class="form-row"><span>反跳变确认帧数</span><input type="number" id="cfg-anti-spike-frames" class="input-sm" min="1" /></label>
+              <label class="form-row"><span>小跨度补触发</span><input type="checkbox" id="cfg-catchup" /></label>
+              <label class="form-row"><span>小跨度最大间隔 (%)</span><input type="number" id="cfg-catchup-max-gap" class="input-sm" min="0" /></label>
+              <label class="form-row"><span>进度停滞退出 (秒)</span><input type="number" id="cfg-stall-exit" class="input-sm" min="10" /></label>
+              <label class="form-row"><span>单局最长耗时 (秒)</span><input type="number" id="cfg-max-duration" class="input-sm" min="30" /></label>
+            </fieldset>
+          </div>
         </form>
       </div>
     </section>

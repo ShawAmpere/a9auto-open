@@ -63,6 +63,7 @@ task:
   special_hunt_interval_min: 0
   showroom_interval_min: 61
   spotlight_interval_min: 0
+  bounty_racing_interval_min: 0
   free_pack_interval_min: 182
   gp_pack_interval_min: 242
   sponsor_pack_interval_min: 182
@@ -141,6 +142,7 @@ mp3:
 carhunt:
   # 默认关闭蓝币寻车（且受 safety.spend_guard_enabled 二次保护）
   use_blue_tokens: false
+  free_refuel: false
   free_ticket_refill: true
   page_feature: "EAR"
   car_features:
@@ -160,6 +162,7 @@ special_hunt:
   track_name: ""
 
 spotlight:
+  stage: 1
   free_ticket_refill: true
   garage_positions:
     - [1, 3]
